@@ -2,7 +2,7 @@
 
 GoreeCloud Notify is a planned native, open-source, privacy-first, self-hosted notification platform intended to replace ntfy once independently qualified as stable.
 
-**Status: repository initialized; implementation and production qualification are pending.**
+**Status: independent server development preview. Production qualification and native clients are pending.**
 
 ## Project separation
 
@@ -23,3 +23,21 @@ Keep the existing ntfy deployment operational until security, reliability, devic
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+## Run the independent server locally
+
+Linux with Go 1.26+ (development preview only). No ntfy service or third-party Go modules are required.
+
+    go test -race ./...
+    go build -o notifyd ./cmd/notifyd
+    ./notifyd generate-token
+
+Generate a separate token for each client, keep its value private, and put only the resulting digest into an owner-only configuration file outside source control. Example configuration (replace the placeholder with the generated digest):
+
+    {"credentials":[{"sha256":"<64 lowercase hex digest>","read":["family"],"write":["family"]}]}
+
+Set file permissions to 0600 and start on loopback:
+
+    ./notifyd -config /path/to/private/config.json -data ./data
+
+The initial API supports authenticated topic publishing, cursor-based polling, persistent bounded history, priority, and exact read/write grants. See [the API and security limitations](docs/api.md). No deployment, native client, or production readiness is claimed.

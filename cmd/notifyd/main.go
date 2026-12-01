@@ -1,0 +1,70 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/GoreeCloud/notify/internal/notify"
+)
+
+func main() {
+	if len(os.Args) == 2 && os.Args[1] == "generate-token" {
+		b := make([]byte, 32)
+		if _, err := rand.Read(b); err != nil {
+			log.Fatal("random generator failed")
+		}
+		token := hex.EncodeToString(b)
+		digest, _ := notify.DigestToken(token)
+		fmt.Printf("Token (save privately; never commit): %s\nSHA-256 (credential configuration): %s\n", token, digest)
+		return
+	}
+	addr := flag.String("listen", "127.0.0.1:8080", "loopback HTTP listen address")
+	dir := flag.String("data", "./data", "private data directory")
+	config := flag.String("config", "", "path to owner-only credential configuration (required)")
+	flag.Parse()
+	if *config == "" {
+		log.Fatal("credential configuration required")
+	}
+	host, _, err := net.SplitHostPort(*addr)
+	if err != nil {
+		log.Fatal("invalid listen address")
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsLoopback() {
+		log.Fatal("preview only permits numeric loopback addresses; terminate TLS separately")
+	}
+	c, err := notify.LoadConfig(*config)
+	if err != nil {
+		log.Fatal("credential configuration unavailable or invalid")
+	}
+	s, err := notify.Open(*dir, c)
+	if err != nil {
+		log.Fatal("could not open private notification storage")
+	}
+	defer s.Close()
+	server := &http.Server{Addr: *addr, Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		c, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := server.Shutdown(c); err != nil {
+			_ = server.Close()
+		}
+	}()
+	log.Printf("Notify development server listening on %s", *addr)
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatal("HTTP server stopped unexpectedly")
+	}
+}
