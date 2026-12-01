@@ -1,0 +1,405 @@
+package notify
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unicode/utf8"
+)
+
+const MaxRetained = 1000
+const maxRequest = 8192
+
+var topicPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+var tokenPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+type Credential struct {
+	SHA256 string   `json:"sha256"`
+	Read   []string `json:"read"`
+	Write  []string `json:"write"`
+}
+type Config struct {
+	Credentials []Credential `json:"credentials"`
+}
+type Event struct {
+	ID        uint64 `json:"id"`
+	Topic     string `json:"topic"`
+	Title     string `json:"title"`
+	Message   string `json:"message"`
+	Priority  int    `json:"priority"`
+	CreatedAt string `json:"created_at"`
+}
+type input struct {
+	Title    string `json:"title"`
+	Message  string `json:"message"`
+	Priority int    `json:"priority"`
+}
+type snapshot struct {
+	Version int     `json:"version"`
+	LastID  uint64  `json:"last_id"`
+	Floor   uint64  `json:"floor"`
+	Events  []Event `json:"events"`
+}
+type Server struct {
+	mu          sync.Mutex
+	dir         string
+	lock        *os.File
+	state       snapshot
+	credentials []Credential
+	failed      bool
+	inflight    chan struct{}
+}
+
+func strictDecode(r io.Reader, v any) error {
+	d := json.NewDecoder(r)
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		return err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return errors.New("trailing JSON")
+	}
+	return nil
+}
+func LoadConfig(path string) (Config, error) {
+	var c Config
+	f, err := os.Open(path)
+	if err != nil {
+		return c, err
+	}
+	defer f.Close()
+	s, err := f.Stat()
+	if err != nil {
+		return c, err
+	}
+	if !s.Mode().IsRegular() || s.Mode().Perm()&0077 != 0 || s.Size() > 65536 {
+		return c, errors.New("credential file must be regular, owner-only, and <= 64 KiB")
+	}
+	if err := strictDecode(io.LimitReader(f, 65537), &c); err != nil {
+		return c, errors.New("invalid credential configuration")
+	}
+	return c, c.validate()
+}
+func (c Config) validate() error {
+	if len(c.Credentials) < 1 || len(c.Credentials) > 64 {
+		return errors.New("configure 1 to 64 credentials")
+	}
+	seen := map[string]bool{}
+	for _, cred := range c.Credentials {
+		if !tokenPattern.MatchString(cred.SHA256) || seen[cred.SHA256] {
+			return errors.New("invalid or duplicate credential digest")
+		}
+		seen[cred.SHA256] = true
+		if len(cred.Read)+len(cred.Write) == 0 || len(cred.Read)+len(cred.Write) > 128 {
+			return errors.New("invalid topic grants")
+		}
+		for _, list := range [][]string{cred.Read, cred.Write} {
+			for _, topic := range list {
+				if !topicPattern.MatchString(topic) {
+					return errors.New("invalid topic grant")
+				}
+			}
+		}
+	}
+	return nil
+}
+func validInput(v input) bool {
+	return utf8.ValidString(v.Title) && utf8.ValidString(v.Message) && len(v.Title) <= 256 &&
+		len(v.Message) <= 4096 && strings.TrimSpace(v.Message) != "" &&
+		v.Priority >= 1 && v.Priority <= 5
+}
+func Open(dir string, config Config) (*Server, error) {
+	if err := config.validate(); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("data directory must be private (0700) and not a symlink")
+	}
+	lock, err := os.OpenFile(filepath.Join(dir, ".lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		return nil, errors.New("data directory already in use")
+	}
+	s := &Server{dir: dir, lock: lock, credentials: config.Credentials, state: snapshot{Version: 1, Events: []Event{}}, inflight: make(chan struct{}, 32)}
+	if err := s.load(); err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+func (s *Server) Close() error { return s.lock.Close() }
+func (s *Server) load() error {
+	path := filepath.Join(s.dir, "events.json")
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 32<<20 {
+		return errors.New("invalid state file")
+	}
+	var st snapshot
+	if err := strictDecode(io.LimitReader(f, 32<<20), &st); err != nil {
+		return errors.New("invalid persisted state")
+	}
+	if st.Version != 1 || st.Floor > st.LastID || st.LastID-st.Floor != uint64(len(st.Events)) || len(st.Events) > MaxRetained {
+		return errors.New("inconsistent persisted state")
+	}
+	for i, e := range st.Events {
+		if e.ID != st.Floor+uint64(i)+1 || !topicPattern.MatchString(e.Topic) || !validInput(input{e.Title, e.Message, e.Priority}) {
+			return errors.New("invalid persisted event")
+		}
+		if _, err := time.Parse(time.RFC3339Nano, e.CreatedAt); err != nil {
+			return errors.New("invalid persisted timestamp")
+		}
+	}
+	s.state = st
+	return nil
+}
+
+// Save a complete bounded snapshot. A failure after rename is ambiguous: fail closed.
+func (s *Server) persist(st snapshot) error {
+	f, err := os.CreateTemp(s.dir, ".events-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	if err = json.NewEncoder(f).Encode(st); err != nil {
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	if err = os.Rename(f.Name(), filepath.Join(s.dir, "events.json")); err != nil {
+		return err
+	}
+	dir, err := os.Open(s.dir)
+	if err != nil {
+		s.failed = true
+		return err
+	}
+	defer dir.Close()
+	if err = dir.Sync(); err != nil {
+		s.failed = true
+		return err
+	}
+	return nil
+}
+func (s *Server) authorize(r *http.Request, topic string, write bool) (authenticated, allowed bool) {
+	h := r.Header.Values("Authorization")
+	if len(h) != 1 {
+		return false, false
+	}
+	token, ok := strings.CutPrefix(h[0], "Bearer ")
+	if !ok || !tokenPattern.MatchString(token) {
+		return false, false
+	}
+	sum := sha256.Sum256([]byte(token))
+	for _, c := range s.credentials {
+		digest, _ := hex.DecodeString(c.SHA256)
+		if subtle.ConstantTimeCompare(sum[:], digest) != 1 {
+			continue
+		}
+		authenticated = true
+		topics := c.Read
+		if write {
+			topics = c.Write
+		}
+		for _, t := range topics {
+			if t == topic {
+				allowed = true
+			}
+		}
+	}
+	return
+}
+func respond(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func fail(w http.ResponseWriter, code int, msg string) {
+	respond(w, code, map[string]string{"error": msg})
+}
+func (s *Server) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case s.inflight <- struct{}{}:
+			defer func() { <-s.inflight }()
+		default:
+			fail(w, 503, "busy")
+			return
+		}
+		// Do not redirect malformed paths or expose credentials through URLs.
+		if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.failed {
+				fail(w, 503, "storage unavailable")
+				return
+			}
+			respond(w, 200, map[string]string{"status": "ok"})
+			return
+		}
+		topic, ok := strings.CutPrefix(r.URL.Path, "/v1/topics/")
+		topic, suffix := strings.CutSuffix(topic, "/events")
+		if !ok || !suffix || !topicPattern.MatchString(topic) || r.URL.RawPath != "" {
+			fail(w, 404, "not found")
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			w.Header().Set("Allow", "GET, POST")
+			fail(w, 405, "method not allowed")
+			return
+		}
+		auth, allowed := s.authorize(r, topic, r.Method == http.MethodPost)
+		if !auth {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			fail(w, 401, "authentication required")
+			return
+		}
+		if !allowed {
+			fail(w, 403, "topic access denied")
+			return
+		}
+		if r.Method == http.MethodPost {
+			s.publish(w, r, topic)
+			return
+		}
+		s.read(w, r, topic)
+	})
+}
+func (s *Server) publish(w http.ResponseWriter, r *http.Request, topic string) {
+	if r.URL.RawQuery != "" {
+		fail(w, 400, "unexpected query")
+		return
+	}
+	ct := strings.TrimSpace(strings.Split(r.Header.Get("Content-Type"), ";")[0])
+	if ct != "application/json" {
+		fail(w, 415, "application/json required")
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
+	if err != nil {
+		fail(w, 413, "request too large or unreadable")
+		return
+	}
+	if !utf8.Valid(raw) {
+		fail(w, 400, "invalid UTF-8")
+		return
+	}
+	v := input{Priority: 3}
+	if err := strictDecode(bytes.NewReader(raw), &v); err != nil || !validInput(v) {
+		fail(w, 400, "invalid event")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failed || s.state.LastID == ^uint64(0) {
+		fail(w, 503, "storage unavailable")
+		return
+	}
+	e := Event{s.state.LastID + 1, topic, v.Title, v.Message, v.Priority, time.Now().UTC().Format(time.RFC3339Nano)}
+	st := snapshot{Version: 1, LastID: e.ID, Floor: s.state.Floor, Events: append(append([]Event(nil), s.state.Events...), e)}
+	if len(st.Events) > MaxRetained {
+		st.Events = st.Events[1:]
+		st.Floor++
+	}
+	if err := s.persist(st); err != nil {
+		fail(w, 503, "storage unavailable; publication outcome may be uncertain")
+		return
+	}
+	s.state = st
+	respond(w, 201, e)
+}
+func (s *Server) read(w http.ResponseWriter, r *http.Request, topic string) {
+	q := r.URL.Query()
+	for k, vals := range q {
+		if (k != "after" && k != "limit") || len(vals) != 1 {
+			fail(w, 400, "invalid query")
+			return
+		}
+	}
+	limit := 50
+	if q.Has("limit") {
+		v, err := strconv.Atoi(q.Get("limit"))
+		if err != nil || v < 1 || v > 100 {
+			fail(w, 400, "invalid limit")
+			return
+		}
+		limit = v
+	}
+	var after uint64
+	if q.Has("after") {
+		v, err := strconv.ParseUint(q.Get("after"), 10, 64)
+		if err != nil {
+			fail(w, 400, "invalid cursor")
+			return
+		}
+		after = v
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failed {
+		fail(w, 503, "storage unavailable")
+		return
+	}
+	if q.Has("after") && after < s.state.Floor {
+		respond(w, 410, map[string]any{"error": "cursor expired", "earliest_cursor": s.state.Floor})
+		return
+	}
+	if after > s.state.LastID {
+		fail(w, 400, "cursor ahead of server")
+		return
+	}
+	events := make([]Event, 0, limit)
+	next := s.state.LastID
+	for _, e := range s.state.Events {
+		if e.ID > after && e.Topic == topic {
+			if len(events) == limit {
+				next = events[len(events)-1].ID
+				break
+			}
+			events = append(events, e)
+		}
+	}
+	respond(w, 200, map[string]any{"events": events, "next_cursor": next})
+}
+func DigestToken(token string) (string, error) {
+	if !tokenPattern.MatchString(token) {
+		return "", fmt.Errorf("token must contain 64 lowercase hexadecimal characters")
+	}
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:]), nil
+}
