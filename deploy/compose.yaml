@@ -1,0 +1,24 @@
+services:
+  notify:
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile
+      args:
+        GO_IMAGE: ${NOTIFY_GO_IMAGE:?Set a verified digest-pinned Go builder image}
+    network_mode: host
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+    cpus: 0.5
+    restart: "no"
+    volumes:
+      - type: bind
+        source: ${NOTIFY_CONFIG_DIR:?Set a private config directory}
+        target: /config
+        read_only: true
+      - type: bind
+        source: ${NOTIFY_DATA_DIR:?Set a private data directory}
+        target: /data
