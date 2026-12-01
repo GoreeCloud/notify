@@ -26,6 +26,7 @@ const MaxRetained = 1000
 const maxRequest = 8192
 
 var topicPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+var keyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 var tokenPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 type Credential struct {
@@ -50,10 +51,11 @@ type input struct {
 	Priority int    `json:"priority"`
 }
 type snapshot struct {
-	Version int     `json:"version"`
-	LastID  uint64  `json:"last_id"`
-	Floor   uint64  `json:"floor"`
-	Events  []Event `json:"events"`
+	Version int               `json:"version"`
+	LastID  uint64            `json:"last_id"`
+	Floor   uint64            `json:"floor"`
+	Events  []Event           `json:"events"`
+	Keys    map[string]uint64 `json:"idempotency_keys,omitempty"`
 }
 type Server struct {
 	mu          sync.Mutex
@@ -180,6 +182,16 @@ func (s *Server) load() error {
 		if _, err := time.Parse(time.RFC3339Nano, e.CreatedAt); err != nil {
 			return errors.New("invalid persisted timestamp")
 		}
+	}
+	if len(st.Keys) > len(st.Events) {
+		return errors.New("invalid idempotency records")
+	}
+	seen := map[uint64]bool{}
+	for key, id := range st.Keys {
+		if !tokenPattern.MatchString(key) || id <= st.Floor || id > st.LastID || seen[id] {
+			return errors.New("invalid idempotency record")
+		}
+		seen[id] = true
 	}
 	s.state = st
 	return nil
@@ -327,8 +339,31 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, topic string) {
 		fail(w, 400, "invalid event")
 		return
 	}
+	key := ""
+	if values := r.Header.Values("Idempotency-Key"); len(values) > 0 {
+		if len(values) != 1 || !keyPattern.MatchString(values[0]) {
+			fail(w, 400, "invalid idempotency key")
+			return
+		}
+		sum := sha256.Sum256([]byte(r.Header.Get("Authorization") + "\x00" + topic + "\x00" + values[0]))
+		key = hex.EncodeToString(sum[:])
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.failed {
+		fail(w, 503, "storage unavailable")
+		return
+	}
+	if id, ok := s.state.Keys[key]; key != "" && ok {
+		event := s.state.Events[id-s.state.Floor-1]
+		if event.Topic != topic || event.Title != v.Title || event.Message != v.Message || event.Priority != v.Priority {
+			fail(w, 409, "idempotency key already used with different content")
+			return
+		}
+		w.Header().Set("Idempotency-Replayed", "true")
+		respond(w, 201, event)
+		return
+	}
 	if s.failed || s.state.LastID == ^uint64(0) {
 		fail(w, 503, "storage unavailable")
 		return
@@ -338,6 +373,15 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, topic string) {
 	if len(st.Events) > MaxRetained {
 		st.Events = st.Events[1:]
 		st.Floor++
+	}
+	st.Keys = make(map[string]uint64, len(s.state.Keys)+1)
+	for k, id := range s.state.Keys {
+		if id > st.Floor {
+			st.Keys[k] = id
+		}
+	}
+	if key != "" {
+		st.Keys[key] = e.ID
 	}
 	if err := s.persist(st); err != nil {
 		fail(w, 503, "storage unavailable; publication outcome may be uncertain")
