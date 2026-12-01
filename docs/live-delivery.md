@@ -1,0 +1,3 @@
+# Live delivery preview
+
+GET /v1/topics/{topic}/events?after=ID&wait=10 waits up to ten seconds for matching events, using the existing read grant and replay cursor. Obtain the initial cursor with an ordinary GET. Responses remain JSON batches, not SSE or WebSocket. Empty timeout responses advance the global cursor; explicit 410 handling remains required. Canceling the HTTP request releases the waiter. At most 16 requests may wait concurrently, reserving capacity in the 32-request handler for other operations. A topic is never returned to an unauthorized reader. Global cursor/retention semantics still reveal aggregate activity; per-topic cursor isolation is future work. Reconnect with the last processed cursor; retry read failures with bounded backoff.
