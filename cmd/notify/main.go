@@ -19,6 +19,7 @@ import (
 )
 
 var topicRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+var idempotencyRE = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 var tokenRE = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 func endpoint(origin, topic string) (*url.URL, error) {
@@ -69,6 +70,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	priority := f.Int("priority", 3, "priority")
 	after := f.String("after", "", "cursor")
 	limit := f.Int("limit", 50, "page size")
+	key := f.String("idempotency-key", "", "optional publish key, 16-128 ASCII letters, digits, underscores or hyphens")
 	wait := f.Int("wait", 0, "long poll seconds, 0-10")
 	if e := f.Parse(args[1:]); e != nil || f.NArg() != 0 {
 		return errors.New("invalid arguments")
@@ -84,6 +86,9 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	method := "GET"
 	var body io.Reader
 	if command == "publish" {
+		if *key != "" && !idempotencyRE.MatchString(*key) {
+			return errors.New("invalid idempotency key")
+		}
 		if *wait != 0 || *after != "" || *limit != 50 || *priority < 1 || *priority > 5 || len(*title) > 256 {
 			return errors.New("invalid publish options")
 		}
@@ -98,6 +103,9 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		method = "POST"
 		body = bytes.NewReader(b)
 	} else {
+		if *key != "" {
+			return errors.New("idempotency key only applies to publish")
+		}
 		if *wait < 0 || *wait > 10 || (*wait > 0 && *after == "") || *title != "" || *priority != 3 || *limit < 1 || *limit > 100 {
 			return errors.New("invalid read options")
 		}
@@ -121,6 +129,9 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	r.Header.Set("Authorization", "Bearer "+token)
 	if method == "POST" {
 		r.Header.Set("Content-Type", "application/json")
+		if *key != "" {
+			r.Header.Set("Idempotency-Key", *key)
+		}
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.Proxy = nil

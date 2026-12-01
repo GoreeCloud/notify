@@ -10,3 +10,5 @@ Keep a generated 64-character token in an owner-only file outside source control
 Use -origin https://your-approved-notify-domain for remote TLS; the default numeric loopback is for development only. No redirect following or environment proxy. System certificate verification remains enabled. Output is compact JSON. Store cursors only after successfully processing a batch. The preview does not automatically retry, persist a cursor, or implement interactive account management.
 
 For bounded live retrieval, pass -after CURSOR -wait 10 with read. Process returned events before saving next_cursor. Reissue deliberately; no automatic retry.
+
+Publish may pass -idempotency-key CLIENT_EVENT_KEY, using the exact same content and token on a deliberate retry within the retained window. No automatic retry; deduplication is bounded by server retention. See idempotency.md.
