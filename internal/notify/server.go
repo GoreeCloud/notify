@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -229,6 +230,69 @@ func (s *Server) persist(st snapshot) error {
 	}
 	return nil
 }
+
+// Return only the authenticated credential's explicit grants, never the server-wide topic inventory.
+func (s *Server) grantedTopics(w http.ResponseWriter, r *http.Request) {
+	if r.URL.RawQuery != "" || r.URL.RawPath != "" {
+		fail(w, 400, "unexpected query or path")
+		return
+	}
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		fail(w, 405, "method not allowed")
+		return
+	}
+	h := r.Header.Values("Authorization")
+	if len(h) != 1 {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		fail(w, 401, "authentication required")
+		return
+	}
+	token, ok := strings.CutPrefix(h[0], "Bearer ")
+	if !ok || !tokenPattern.MatchString(token) {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		fail(w, 401, "authentication required")
+		return
+	}
+	sum := sha256.Sum256([]byte(token))
+	type grant struct {
+		Topic string `json:"topic"`
+		Read  bool   `json:"read"`
+		Write bool   `json:"write"`
+	}
+	topics := map[string]grant{}
+	found := false
+	for _, c := range s.credentials {
+		digest, _ := hex.DecodeString(c.SHA256)
+		if subtle.ConstantTimeCompare(sum[:], digest) != 1 {
+			continue
+		}
+		found = true
+		for _, t := range c.Read {
+			g := topics[t]
+			g.Topic = t
+			g.Read = true
+			topics[t] = g
+		}
+		for _, t := range c.Write {
+			g := topics[t]
+			g.Topic = t
+			g.Write = true
+			topics[t] = g
+		}
+	}
+	if !found {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		fail(w, 401, "authentication required")
+		return
+	}
+	result := make([]grant, 0, len(topics))
+	for _, g := range topics {
+		result = append(result, g)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Topic < result[j].Topic })
+	respond(w, 200, map[string]any{"topics": result})
+}
 func (s *Server) authorize(r *http.Request, topic string, write bool) (authenticated, allowed bool) {
 	h := r.Header.Values("Authorization")
 	if len(h) != 1 {
@@ -285,6 +349,10 @@ func (s *Server) Handler() http.Handler {
 				return
 			}
 			respond(w, 200, map[string]string{"status": "ok"})
+			return
+		}
+		if r.URL.Path == "/v1/topics" {
+			s.grantedTopics(w, r)
 			return
 		}
 		topic, ok := strings.CutPrefix(r.URL.Path, "/v1/topics/")
