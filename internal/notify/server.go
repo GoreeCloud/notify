@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -62,6 +63,8 @@ type Server struct {
 	credentials []Credential
 	failed      bool
 	inflight    chan struct{}
+	changed     chan struct{}
+	waiters     chan struct{}
 }
 
 func strictDecode(r io.Reader, v any) error {
@@ -141,7 +144,7 @@ func Open(dir string, config Config) (*Server, error) {
 		lock.Close()
 		return nil, errors.New("data directory already in use")
 	}
-	s := &Server{dir: dir, lock: lock, credentials: config.Credentials, state: snapshot{Version: 1, Events: []Event{}}, inflight: make(chan struct{}, 32)}
+	s := &Server{dir: dir, lock: lock, credentials: config.Credentials, state: snapshot{Version: 1, Events: []Event{}}, inflight: make(chan struct{}, 32), changed: make(chan struct{}), waiters: make(chan struct{}, 16)}
 	if err := s.load(); err != nil {
 		s.Close()
 		return nil, err
@@ -341,12 +344,18 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, topic string) {
 		return
 	}
 	s.state = st
+	close(s.changed)
+	s.changed = make(chan struct{})
 	respond(w, 201, e)
 }
 func (s *Server) read(w http.ResponseWriter, r *http.Request, topic string) {
-	q := r.URL.Query()
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		fail(w, 400, "invalid query")
+		return
+	}
 	for k, vals := range q {
-		if (k != "after" && k != "limit") || len(vals) != 1 {
+		if (k != "after" && k != "limit" && k != "wait") || len(vals) != 1 {
 			fail(w, 400, "invalid query")
 			return
 		}
@@ -369,33 +378,72 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, topic string) {
 		}
 		after = v
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.failed {
-		fail(w, 503, "storage unavailable")
-		return
+	wait := 0
+	if q.Has("wait") {
+		v, err := strconv.Atoi(q.Get("wait"))
+		if err != nil || v < 0 || v > 10 || !q.Has("after") {
+			fail(w, 400, "wait requires cursor and must be 0-10 seconds")
+			return
+		}
+		wait = v
 	}
-	if q.Has("after") && after < s.state.Floor {
-		respond(w, 410, map[string]any{"error": "cursor expired", "earliest_cursor": s.state.Floor})
-		return
-	}
-	if after > s.state.LastID {
-		fail(w, 400, "cursor ahead of server")
-		return
-	}
-	events := make([]Event, 0, limit)
-	next := s.state.LastID
-	for _, e := range s.state.Events {
-		if e.ID > after && e.Topic == topic {
-			if len(events) == limit {
-				next = events[len(events)-1].ID
-				break
-			}
-			events = append(events, e)
+	if wait > 0 {
+		select {
+		case s.waiters <- struct{}{}:
+			defer func() { <-s.waiters }()
+		default:
+			fail(w, 503, "too many waiting subscriptions")
+			return
 		}
 	}
-	respond(w, 200, map[string]any{"events": events, "next_cursor": next})
+	timer := time.NewTimer(time.Duration(wait) * time.Second)
+	defer timer.Stop()
+	expired := wait == 0
+	for {
+		s.mu.Lock()
+		if s.failed {
+			s.mu.Unlock()
+			fail(w, 503, "storage unavailable")
+			return
+		}
+		if q.Has("after") && after < s.state.Floor {
+			floor := s.state.Floor
+			s.mu.Unlock()
+			respond(w, 410, map[string]any{"error": "cursor expired", "earliest_cursor": floor})
+			return
+		}
+		if after > s.state.LastID {
+			s.mu.Unlock()
+			fail(w, 400, "cursor ahead of server")
+			return
+		}
+		events := make([]Event, 0, limit)
+		next := s.state.LastID
+		for _, e := range s.state.Events {
+			if e.ID > after && e.Topic == topic {
+				if len(events) == limit {
+					next = events[len(events)-1].ID
+					break
+				}
+				events = append(events, e)
+			}
+		}
+		changed := s.changed
+		s.mu.Unlock()
+		if len(events) > 0 || expired {
+			respond(w, 200, map[string]any{"events": events, "next_cursor": next})
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-timer.C:
+			expired = true
+		case <-changed:
+		}
+	}
 }
+
 func DigestToken(token string) (string, error) {
 	if !tokenPattern.MatchString(token) {
 		return "", fmt.Errorf("token must contain 64 lowercase hexadecimal characters")
