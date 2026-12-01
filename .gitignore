@@ -5,3 +5,7 @@
 /config.json
 /notifyd
 *.test
+
+/android/.gradle/
+/android/**/build/
+/android/local.properties
