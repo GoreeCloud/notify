@@ -1,0 +1,13 @@
+# Build with an explicitly verified local Go toolchain image.
+ARG GO_IMAGE
+FROM ${GO_IMAGE} AS build
+WORKDIR /src
+COPY go.mod ./
+COPY cmd/notifyd ./cmd/notifyd
+COPY internal/notify ./internal/notify
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/notifyd ./cmd/notifyd
+FROM scratch
+COPY --from=build /out/notifyd /notifyd
+USER 65532:65532
+ENTRYPOINT ["/notifyd"]
+CMD ["-listen","127.0.0.1:8080","-config","/config/config.json","-data","/data"]
