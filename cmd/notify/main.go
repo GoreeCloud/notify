@@ -69,6 +69,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	priority := f.Int("priority", 3, "priority")
 	after := f.String("after", "", "cursor")
 	limit := f.Int("limit", 50, "page size")
+	wait := f.Int("wait", 0, "long poll seconds, 0-10")
 	if e := f.Parse(args[1:]); e != nil || f.NArg() != 0 {
 		return errors.New("invalid arguments")
 	}
@@ -83,7 +84,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	method := "GET"
 	var body io.Reader
 	if command == "publish" {
-		if *after != "" || *limit != 50 || *priority < 1 || *priority > 5 || len(*title) > 256 {
+		if *wait != 0 || *after != "" || *limit != 50 || *priority < 1 || *priority > 5 || len(*title) > 256 {
 			return errors.New("invalid publish options")
 		}
 		msg, e := io.ReadAll(io.LimitReader(in, 4097))
@@ -97,11 +98,14 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		method = "POST"
 		body = bytes.NewReader(b)
 	} else {
-		if *title != "" || *priority != 3 || *limit < 1 || *limit > 100 {
+		if *wait < 0 || *wait > 10 || (*wait > 0 && *after == "") || *title != "" || *priority != 3 || *limit < 1 || *limit > 100 {
 			return errors.New("invalid read options")
 		}
 		q := u.Query()
 		q.Set("limit", strconv.Itoa(*limit))
+		if *wait > 0 {
+			q.Set("wait", strconv.Itoa(*wait))
+		}
 		if *after != "" {
 			if _, e := strconv.ParseUint(*after, 10, 64); e != nil {
 				return errors.New("invalid cursor")
