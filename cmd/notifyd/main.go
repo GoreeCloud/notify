@@ -31,6 +31,7 @@ func main() {
 	addr := flag.String("listen", "127.0.0.1:8080", "loopback HTTP listen address")
 	dir := flag.String("data", "./data", "private data directory")
 	config := flag.String("config", "", "path to owner-only credential configuration (required)")
+	keyFile := flag.String("storage-key-file", "", "owner-only file with 64 lowercase hexadecimal characters")
 	flag.Parse()
 	if *config == "" {
 		log.Fatal("credential configuration required")
@@ -47,7 +48,14 @@ func main() {
 	if err != nil {
 		log.Fatal("credential configuration unavailable or invalid")
 	}
-	s, err := notify.Open(*dir, c)
+	var key []byte
+	if *keyFile != "" {
+		key, err = notify.LoadStorageKey(*keyFile)
+		if err != nil {
+			log.Fatal("storage key unavailable or invalid")
+		}
+	}
+	s, err := notify.OpenWithKey(*dir, c, key)
 	if err != nil {
 		log.Fatal("could not open private notification storage")
 	}
