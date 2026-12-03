@@ -37,6 +37,7 @@ type Credential struct {
 }
 type Config struct {
 	Credentials []Credential `json:"credentials"`
+	Accounts    []Account    `json:"accounts,omitempty"`
 }
 type Event struct {
 	ID        uint64 `json:"id"`
@@ -68,6 +69,7 @@ type Server struct {
 	inflight    chan struct{}
 	changed     chan struct{}
 	waiters     chan struct{}
+	auth        *passwordAuth
 	storageKey  []byte
 }
 
@@ -102,7 +104,7 @@ func LoadConfig(path string) (Config, error) {
 	return c, c.validate()
 }
 func (c Config) validate() error {
-	if len(c.Credentials) < 1 || len(c.Credentials) > 64 {
+	if len(c.Credentials)+len(c.Accounts) < 1 || len(c.Credentials) > 64 || len(c.Accounts) > 32 {
 		return errors.New("configure 1 to 64 credentials")
 	}
 	seen := map[string]bool{}
@@ -122,7 +124,7 @@ func (c Config) validate() error {
 			}
 		}
 	}
-	return nil
+	return validateAccounts(c.Accounts)
 }
 func validInput(v input) bool {
 	return utf8.ValidString(v.Title) && utf8.ValidString(v.Message) && len(v.Title) <= 256 &&
@@ -155,6 +157,7 @@ func OpenWithKey(dir string, config Config, key []byte) (*Server, error) {
 		return nil, errors.New("data directory already in use")
 	}
 	s := &Server{dir: dir, lock: lock, credentials: config.Credentials, state: snapshot{Version: 1, Events: []Event{}}, inflight: make(chan struct{}, 32), changed: make(chan struct{}), waiters: make(chan struct{}, 16)}
+	s.auth = newPasswordAuth(config.Accounts)
 	s.storageKey = append([]byte(nil), key...)
 	if err := s.load(); err != nil {
 		s.Close()
@@ -289,7 +292,7 @@ func (s *Server) grantedTopics(w http.ResponseWriter, r *http.Request) {
 	}
 	topics := map[string]grant{}
 	found := false
-	for _, c := range s.credentials {
+	for _, c := range s.requestCredentials(sum) {
 		digest, _ := hex.DecodeString(c.SHA256)
 		if subtle.ConstantTimeCompare(sum[:], digest) != 1 {
 			continue
@@ -330,7 +333,7 @@ func (s *Server) authorize(r *http.Request, topic string, write bool) (authentic
 		return false, false
 	}
 	sum := sha256.Sum256([]byte(token))
-	for _, c := range s.credentials {
+	for _, c := range s.requestCredentials(sum) {
 		digest, _ := hex.DecodeString(c.SHA256)
 		if subtle.ConstantTimeCompare(sum[:], digest) != 1 {
 			continue
@@ -376,6 +379,10 @@ func (s *Server) Handler() http.Handler {
 				return
 			}
 			respond(w, 200, map[string]string{"status": "ok"})
+			return
+		}
+		if r.URL.Path == "/v1/session" {
+			s.sessionHandler(w, r)
 			return
 		}
 		if r.URL.Path == "/v1/topics" {

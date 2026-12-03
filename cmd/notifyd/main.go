@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -18,6 +20,20 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "hash-password" {
+		// Read from stdin, never arguments or environment. Use a private input source.
+		raw, err := io.ReadAll(io.LimitReader(os.Stdin, 1025))
+		if err != nil || len(raw) > 1024 {
+			log.Fatal("invalid password input")
+		}
+		password := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+		salt, digest, err := notify.HashPassword(password)
+		if err != nil {
+			log.Fatal("password must contain 12-256 UTF-8 bytes")
+		}
+		fmt.Printf("Salt: %s\nPBKDF2-SHA256: %s\n", salt, digest)
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "generate-token" {
 		b := make([]byte, 32)
 		if _, err := rand.Read(b); err != nil {

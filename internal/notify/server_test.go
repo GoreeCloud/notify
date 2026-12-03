@@ -17,7 +17,7 @@ const reader = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 func testConfig() Config {
 	a, _ := DigestToken(writer)
 	b, _ := DigestToken(reader)
-	return Config{[]Credential{{SHA256: a, Read: []string{"family", "other"}, Write: []string{"family", "other"}}, {SHA256: b, Read: []string{"family"}}}}
+	return Config{Credentials: []Credential{{SHA256: a, Read: []string{"family", "other"}, Write: []string{"family", "other"}}, {SHA256: b, Read: []string{"family"}}}}
 }
 func req(h http.Handler, method, path, token, body string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
