@@ -70,6 +70,7 @@ type Server struct {
 	changed     chan struct{}
 	waiters     chan struct{}
 	auth        *passwordAuth
+	storageKey  []byte
 }
 
 func strictDecode(r io.Reader, v any) error {
@@ -131,6 +132,12 @@ func validInput(v input) bool {
 		v.Priority >= 1 && v.Priority <= 5
 }
 func Open(dir string, config Config) (*Server, error) {
+	return OpenWithKey(dir, config, nil)
+}
+func OpenWithKey(dir string, config Config, key []byte) (*Server, error) {
+	if len(key) != 0 && len(key) != 32 {
+		return nil, errors.New("storage key must be 32 bytes")
+	}
 	if err := config.validate(); err != nil {
 		return nil, err
 	}
@@ -151,6 +158,7 @@ func Open(dir string, config Config) (*Server, error) {
 	}
 	s := &Server{dir: dir, lock: lock, credentials: config.Credentials, state: snapshot{Version: 1, Events: []Event{}}, inflight: make(chan struct{}, 32), changed: make(chan struct{}), waiters: make(chan struct{}, 16)}
 	s.auth = newPasswordAuth(config.Accounts)
+	s.storageKey = append([]byte(nil), key...)
 	if err := s.load(); err != nil {
 		s.Close()
 		return nil, err
@@ -173,7 +181,15 @@ func (s *Server) load() error {
 		return errors.New("invalid state file")
 	}
 	var st snapshot
-	if err := strictDecode(io.LimitReader(f, 32<<20), &st); err != nil {
+	raw, err := io.ReadAll(io.LimitReader(f, (32<<20)+1))
+	if err != nil || len(raw) > 32<<20 {
+		return errors.New("invalid persisted state")
+	}
+	raw, err = decodeStorage(raw, s.storageKey)
+	if err != nil {
+		return err
+	}
+	if err := strictDecode(bytes.NewReader(raw), &st); err != nil {
 		return errors.New("invalid persisted state")
 	}
 	if st.Version != 1 || st.Floor > st.LastID || st.LastID-st.Floor != uint64(len(st.Events)) || len(st.Events) > MaxRetained {
@@ -209,7 +225,18 @@ func (s *Server) persist(st snapshot) error {
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
-	if err = json.NewEncoder(f).Encode(st); err != nil {
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	raw, err = encodeStorage(raw, s.storageKey)
+	if err != nil {
+		return err
+	}
+	if len(raw) > 32<<20 {
+		return errors.New("snapshot too large")
+	}
+	if _, err = f.Write(raw); err != nil {
 		return err
 	}
 	if err = f.Sync(); err != nil {
