@@ -14,3 +14,5 @@
 | Standard libraries / Android dependencies | Go standard library; Compose and AndroidX via pinned Gradle dependencies | Review dependency licenses and source before distribution |
 
 Root source license Apache-2.0; vendored UI source retains separate MIT license in android/gc-ui-compose/LICENSE. Full dependency/license inventory and release clearance remain acceptance work. Never include tokens, passwords or storage keys in documentation.
+
+Android topic discovery uses independent Notify API and existing pinned GoreeCloud UI; no new dependencies.

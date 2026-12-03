@@ -8,3 +8,5 @@
 6. Stable — publish only after verified acceptance and explicit production transition authorization.
 
 Do not set dates or completion percentages without verified evidence. The existing ntfy service remains independent and operationally separate.
+
+Android foreground multi-topic preview advances native client milestone; background delivery remains pending.

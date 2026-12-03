@@ -12,3 +12,5 @@ Reference alternative: ntfy (existing self-hosted service and independent client
 | Security | Verified scoped access, secure sessions, TLS and permission boundaries | Scoped bearer access; account sessions merged; HTTPS deployment pending |
 
 No superiority or feature parity claim. Evaluate upstream alternatives and licensing using current evidence before comparison or migration.
+
+Native multi-topic inbox supports explicit scope and bounded retrieval; no background delivery claim.

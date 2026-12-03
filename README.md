@@ -52,3 +52,5 @@ The initial API supports authenticated topic publishing, cursor-based polling, p
 - [Integrations](docs/INTEGRATIONS.md)
 
 Storage format v2 isolates topic cursors and retention. Existing v1 snapshots are refused without modification; explicit migration is required. See docs/api.md.
+
+Native Android foreground preview supports explicit multi-topic subscriptions (1–4) and permission-aware publishing. See [Android](android/README.md).
