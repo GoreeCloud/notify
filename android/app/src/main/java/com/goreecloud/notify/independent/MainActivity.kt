@@ -10,6 +10,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.goreecloud.ui.material3.GoreeAccent
@@ -53,6 +56,10 @@ private fun NotifyScreen() {
     var events by remember { mutableStateOf<List<Event>>(emptyList()) }
     var status by remember { mutableStateOf("Connect to your independent Notify server") }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current.applicationContext
+    val vault = remember(context) { ConnectionVault(context) }
+    var vaultBusy by remember { mutableStateOf(false) }
+    var vaultStatus by remember { mutableStateOf("") }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var publishJob by remember { mutableStateOf<Job?>(null) }
     var session by remember { mutableIntStateOf(0) }
@@ -182,8 +189,59 @@ private fun NotifyScreen() {
                                 try { Protocol.parseTopics(topic).forEach { Protocol.endpoint(origin, it) }; require(Protocol.validToken(token)); events = emptyList(); session++; active = true; status = "Connecting…" }
                                 catch (_: Exception) { status = "Enter a valid HTTPS origin, topic and 64-character token" }
                             }
-                        }, enabled = active || loggingIn || !sending, modifier = Modifier.fillMaxWidth()) { Text(if (active || loggingIn) "Disconnect" else if (passwordMode) "Sign in" else "Connect") }
-                        Text("Credentials, drafts and inbox are cleared on leaving the foreground. No background delivery.", style = MaterialTheme.typography.bodySmall)
+                        }, enabled = active || loggingIn || (!sending && !vaultBusy), modifier = Modifier.fillMaxWidth()) { Text(if (active || loggingIn) "Disconnect" else if (passwordMode) "Sign in" else "Connect") }
+                        Text("Session data clears on leaving the foreground. No background delivery.", style = MaterialTheme.typography.bodySmall)
+                        if (active && !sessionToken && grants.isNotEmpty()) {
+                            OutlinedButton(enabled = !vaultBusy && !sending, onClick = {
+                                val savedOrigin = origin
+                                val savedTopics = topic
+                                val savedToken = token
+                                vaultBusy = true
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) { vault.save(SavedConnection(savedOrigin, savedTopics, savedToken)) }
+                                        vaultStatus = "Connection saved on this device"
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (_: Exception) { vaultStatus = "Could not save connection" }
+                                    finally { vaultBusy = false }
+                                }
+                            }) { Text("Remember access token") }
+                        }
+                        if (!active && !loggingIn) {
+                            OutlinedButton(enabled = !vaultBusy && !sending, onClick = {
+                                val generation = session
+                                vaultBusy = true
+                                scope.launch {
+                                    try {
+                                        val profile = withContext(Dispatchers.IO) { vault.load() }
+                                        coroutineContext.ensureActive()
+                                        if (generation == session) {
+                                            passwordMode = false
+                                            password = ""
+                                            origin = profile.origin
+                                            topic = profile.topics
+                                            token = profile.token
+                                            vaultStatus = "Saved connection loaded · tap Connect"
+                                        }
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (_: Exception) { vaultStatus = "No usable saved connection" }
+                                    finally { vaultBusy = false }
+                                }
+                            }) { Text("Load saved connection") }
+                        }
+                        OutlinedButton(enabled = !vaultBusy, onClick = {
+                            vaultBusy = true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { vault.forget() }
+                                    vaultStatus = "Saved connection forgotten on this device"
+                                } catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { vaultStatus = "Could not verify removal" }
+                                finally { vaultBusy = false }
+                            }
+                        }) { Text("Forget saved connection") }
+                        if (vaultStatus.isNotEmpty()) Text(vaultStatus, style = MaterialTheme.typography.bodySmall)
+                        Text("Remember is optional and stores only a scoped access token, never your password or temporary account session. Forget does not revoke a server token.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

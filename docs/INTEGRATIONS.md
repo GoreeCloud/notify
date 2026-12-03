@@ -20,3 +20,5 @@ Key rotation uses the Go standard library and an offline local copy; no external
 Offline migration uses the Go standard library; no external store or identity integration.
 
 Android topic discovery uses independent Notify API and existing pinned GoreeCloud UI; no new dependencies.
+
+Android platform Keystore and authenticated local encryption protect the remembered scoped connection. No Vault or Identity integration claimed.

@@ -58,3 +58,5 @@ Encrypted history supports an offline key-rotation copy rehearsal; see [encrypti
 Offline v1 copy migration preserves retained events and idempotency mapping or refuses over-capacity input; client cursor reset required. See [migration](docs/migration.md).
 
 Native Android foreground preview supports explicit multi-topic subscriptions (1–4) and permission-aware publishing. See [Android](android/README.md).
+
+Android opt-in remembered connections use platform Keystore encryption; see [Android](android/README.md).
