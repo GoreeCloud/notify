@@ -37,6 +37,12 @@ private fun NotifyScreen() {
     var topic by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var active by remember { mutableStateOf(false) }
+    var passwordMode by remember { mutableStateOf(true) }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var loggingIn by remember { mutableStateOf(false) }
+    var loginJob by remember { mutableStateOf<Job?>(null) }
+    var sessionToken by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
@@ -48,6 +54,19 @@ private fun NotifyScreen() {
     var publishJob by remember { mutableStateOf<Job?>(null) }
     var session by remember { mutableIntStateOf(0) }
     fun disconnect(reason: String) {
+        // Capture only the temporary server session for best-effort revocation.
+        val oldOrigin = origin
+        val oldToken = if (sessionToken) token else ""
+        sessionToken = false
+        loginJob?.cancel()
+        loginJob = null
+        loggingIn = false
+        password = ""
+        if (oldToken.isNotEmpty()) scope.launch {
+            try { Protocol.revoke(oldOrigin, oldToken) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* session still expires on server */ }
+        }
         session++
         active = false
         publishJob?.cancel()
@@ -64,7 +83,7 @@ private fun NotifyScreen() {
             if (event == Lifecycle.Event.ON_STOP) disconnect("Session cleared on leaving the foreground")
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); publishJob?.cancel() }
+        onDispose { lifecycle.removeObserver(observer); publishJob?.cancel(); loginJob?.cancel() }
     }
     LaunchedEffect(active, session) {
         if (active) {
@@ -94,16 +113,55 @@ private fun NotifyScreen() {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Connection", style = MaterialTheme.typography.titleLarge)
-                        OutlinedTextField(origin, { origin = it }, label = { Text("HTTPS server origin") }, enabled = !active && !sending, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, enabled = !active && !sending, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(token, { token = it }, label = { Text("Access token") }, visualTransformation = PasswordVisualTransformation(), enabled = !active && !sending, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(origin, { origin = it }, label = { Text("HTTPS server origin") }, enabled = !active && !sending && !loggingIn, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, enabled = !active && !sending && !loggingIn, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = passwordMode, onClick = { passwordMode = true; token = ""; password = "" }, label = { Text("Account") }, enabled = !active && !loggingIn && !sending)
+                            FilterChip(selected = !passwordMode, onClick = { passwordMode = false; token = ""; password = "" }, label = { Text("Access token") }, enabled = !active && !loggingIn && !sending)
+                        }
+                        if (passwordMode) {
+                            OutlinedTextField(username, { username = it.take(64) }, label = { Text("Username") }, enabled = !active && !loggingIn && !sending, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(password, { password = it.take(256) }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), enabled = !active && !loggingIn && !sending, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        } else {
+                            OutlinedTextField(token, { token = it.take(64) }, label = { Text("Access token") }, visualTransformation = PasswordVisualTransformation(), enabled = !active && !loggingIn && !sending, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
                         Button(onClick = {
-                            if (active) { disconnect("Disconnected") }
-                            else {
+                            if (active || loggingIn) { disconnect("Disconnected") }
+                            else if (passwordMode) {
+                                try {
+                                    Protocol.endpoint(origin, topic)
+                                    require(Protocol.validLogin(username,password))
+                                    session++
+                                    val generation = session
+                                    val loginOrigin = origin
+                                    val loginUser = username
+                                    val loginPassword = password
+                                    password = ""
+                                    loggingIn = true
+                                    status = "Signing in…"
+                                    loginJob = scope.launch {
+                                        try {
+                                            val issued = Protocol.login(loginOrigin, loginUser, loginPassword)
+                                            coroutineContext.ensureActive()
+                                            if (generation == session) {
+                                                token = issued; sessionToken = true; events = emptyList(); active = true
+                                                status = "Connecting…"
+                                            }
+                                        } catch (e: CancellationException) { throw e }
+                                        catch (e: ProtocolFailure) {
+                                            if (generation == session) status = if (e.status == 429) "Login throttled · try again later" else "Login failed · HTTP ${e.status}"
+                                        } catch (_: Exception) {
+                                            if (generation == session) status = "Login failed · check HTTPS and server"
+                                        } finally {
+                                            if (generation == session) loggingIn = false
+                                        }
+                                    }
+                                } catch (_: Exception) { status = "Enter a valid HTTPS origin, topic, username and password" }
+                            } else {
                                 try { Protocol.endpoint(origin, topic); require(Protocol.validToken(token)); events = emptyList(); session++; active = true; status = "Connecting…" }
                                 catch (_: Exception) { status = "Enter a valid HTTPS origin, topic and 64-character token" }
                             }
-                        }, enabled = active || !sending, modifier = Modifier.fillMaxWidth()) { Text(if (active) "Disconnect" else "Connect") }
+                        }, enabled = active || loggingIn || !sending, modifier = Modifier.fillMaxWidth()) { Text(if (active || loggingIn) "Disconnect" else if (passwordMode) "Sign in" else "Connect") }
                         Text("Credentials, drafts and inbox are cleared on leaving the foreground. No background delivery.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
