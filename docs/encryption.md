@@ -1,0 +1,7 @@
+# Encrypted history preview
+
+Optional owner-held 256-bit random key in a private regular file (mode 0600, 64 lowercase hex characters). Start notifyd with -storage-key-file /private/path. Keep the key outside the repository and data directory; never expose it in command arguments, logs, or backups stored alongside the ciphertext. Generate with an approved cryptographic random source, retain a separate protected recovery copy. Existing plaintext state is refused in encrypted mode; encrypted state is refused without the key. No automatic migration or downgrade. Start with a new empty data directory.
+
+The complete notification snapshot is protected using AES-256-GCM with a fresh random nonce per write, authenticated format header, and the existing fsynced atomic replacement. Incorrect keys, corrupted ciphertext and format mismatch fail closed. This protects retained file contents, not memory, filesystem metadata, access patterns, host compromise or rollback of an older valid snapshot. It does not provide end-to-end encryption, key rotation or secure deletion. Credential hashes and configuration are separate.
+
+Recovery rehearsal: stop an isolated preview, copy its snapshot to a new private directory, provision the separately held key and approved config, start on a different loopback port, verify history/cursors and access grants. Never overwrite live data during a rehearsal. Losing the key loses access. Plaintext historical copies are not retroactively protected. No production migration is authorized.
