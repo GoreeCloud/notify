@@ -1,8 +1,8 @@
 # GoreeCloud Notify
 
-GoreeCloud Notify is a planned native, open-source, privacy-first, self-hosted notification platform intended to replace ntfy once independently qualified as stable.
+GoreeCloud Notify is an early-stage native, open-source, privacy-first, self-hosted notification platform intended to replace ntfy once independently qualified as stable.
 
-**Status: independent server development preview. Production qualification and native clients are pending.**
+**Status: Early Alpha. Independent Go server and CLI, native Android debug preview, optional encrypted history. Production and physical-device qualification remain pending.**
 
 ## Project separation
 
@@ -22,7 +22,7 @@ Keep the existing ntfy deployment operational until security, reliability, devic
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE). The vendored GoreeCloud UI adapter retains its separate [MIT license](android/gc-ui-compose/LICENSE). Dependency/license inventory is required before release.
 
 ## Run the independent server locally
 
@@ -40,4 +40,13 @@ Set file permissions to 0600 and start on loopback:
 
     ./notifyd -config /path/to/private/config.json -data ./data
 
-The initial API supports authenticated topic publishing, cursor-based polling, persistent bounded history, priority, and exact read/write grants. See [the API and security limitations](docs/api.md). No deployment, native client, or production readiness is claimed.
+The initial API supports authenticated topic publishing, cursor-based polling, persistent bounded history, priority, and exact read/write grants. See [the API and security limitations](docs/api.md). The native Android debug preview is documented in [android/README.md](android/README.md). Optional encrypted storage is documented in [docs/encryption.md](docs/encryption.md). No production deployment or native client acceptance is claimed.
+
+## Project records
+
+- [Changelogs](docs/CHANGELOGS.md)
+- [Implemented features](docs/IMPLEMENTED%20FEATURES.md)
+- [Planned features](docs/PLANNED%20FEATURES.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Competitive objectives](docs/COMPETITIVE-OBJECTIVES.md)
+- [Integrations](docs/INTEGRATIONS.md)

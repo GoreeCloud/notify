@@ -1,0 +1,16 @@
+# Planned features
+
+These are not release claims.
+
+| Priority | Capability | Acceptance |
+| --- | --- | --- |
+| Critical | Account authentication and Android login | Merge and combined tests, expiry/revocation, throttling, HTTPS device verification |
+| Critical | Per-topic cursor and retention isolation | No cross-topic count/activity disclosure, bounded storage, migration and recovery tests |
+| Critical | Backup and key lifecycle | Restore into isolated environment; key rotation, loss and rollback procedures |
+| High | Android background delivery | Explicit consent and permissions; lifecycle, reboot, battery and delivery tests |
+| High | Native Linux Qt Quick client | Compile, package, run and test against independent API |
+| High | Scheduling, attachments, actions and acknowledgments | Authenticated scoped operations, limits, durable state and no unsafe automatic action execution |
+| High | Multi-topic inbox and filtering | Access isolation, bounded concurrent subscriptions, reconnect and gap behavior |
+| High | MIPS | Verified contracts, least privilege and enforcement evidence |
+| High | Isolated HTTPS container deployment | Health, private data, network boundaries, backup and rollback |
+| Later | ntfy migration | Compatibility fixture, loss/duplicate checks, tested restore and rollback before authorized cutover |
