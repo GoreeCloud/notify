@@ -15,4 +15,6 @@ These are not release claims.
 | High | Isolated HTTPS container deployment | Health, private data, network boundaries, backup and rollback |
 | Later | ntfy migration | Compatibility fixture, loss/duplicate checks, tested restore and rollback before authorized cutover |
 
+Offline key rotation copy is implemented in this change; scheduling, key custody and production recovery acceptance remain.
+
 Storage migration copy implemented locally; operator recovery and client cursor reset acceptance pending.

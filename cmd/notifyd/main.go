@@ -20,6 +20,35 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "rotate-key-copy" {
+		f := flag.NewFlagSet("rotate-key-copy", flag.ExitOnError)
+		source := f.String("source", "", "stopped encrypted source directory")
+		destination := f.String("destination", "", "new isolated destination directory")
+		config := f.String("config", "", "private configuration file")
+		oldPath := f.String("old-key-file", "", "private old key file")
+		newPath := f.String("new-key-file", "", "private new key file")
+		f.Parse(os.Args[2:])
+		if f.NArg() != 0 || *source == "" || *destination == "" || *config == "" || *oldPath == "" || *newPath == "" {
+			log.Fatal("all five path flags required")
+		}
+		c, err := notify.LoadConfig(*config)
+		if err != nil {
+			log.Fatal("invalid configuration")
+		}
+		oldKey, err := notify.LoadStorageKey(*oldPath)
+		if err != nil {
+			log.Fatal("invalid old key file")
+		}
+		newKey, err := notify.LoadStorageKey(*newPath)
+		if err != nil {
+			log.Fatal("invalid new key file")
+		}
+		if err := notify.RotateEncryptedCopy(*source, *destination, c, oldKey, newKey); err != nil {
+			log.Fatal("rotation copy failed; source preserved; inspect destination before reuse")
+		}
+		fmt.Println("Verified re-encrypted copy; source retained")
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "migrate-v1-copy" {
 		f := flag.NewFlagSet("migrate-v1-copy", flag.ExitOnError)
 		source := f.String("source", "", "stopped legacy source directory")

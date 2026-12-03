@@ -53,4 +53,6 @@ The initial API supports authenticated topic publishing, cursor-based polling, p
 
 Storage format v2 isolates topic cursors and retention. Existing v1 snapshots are refused without modification; explicit migration is required. See docs/api.md.
 
+Encrypted history supports an offline key-rotation copy rehearsal; see [encryption](docs/encryption.md).
+
 Offline v1 copy migration preserves retained events and idempotency mapping or refuses over-capacity input; client cursor reset required. See [migration](docs/migration.md).
