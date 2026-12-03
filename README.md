@@ -2,7 +2,7 @@
 
 GoreeCloud Notify is an early-stage native, open-source, privacy-first, self-hosted notification platform intended to replace ntfy once independently qualified as stable.
 
-**Status: Early Alpha. Independent Go server and CLI, native Android debug preview, optional encrypted history. Production and physical-device qualification remain pending.**
+**Status: Early Alpha. Independent Go server and CLI, native Android debug preview, optional encrypted history and local account sessions. Production and physical-device qualification remain pending.**
 
 ## Project separation
 
@@ -40,7 +40,7 @@ Set file permissions to 0600 and start on loopback:
 
     ./notifyd -config /path/to/private/config.json -data ./data
 
-The initial API supports authenticated topic publishing, cursor-based polling, persistent bounded history, priority, and exact read/write grants. See [the API and security limitations](docs/api.md). The native Android debug preview is documented in [android/README.md](android/README.md). Optional encrypted storage is documented in [docs/encryption.md](docs/encryption.md). No production deployment or native client acceptance is claimed.
+The initial API supports authenticated topic publishing, cursor-based polling, persistent topic-local bounded history, priority, and exact read/write grants. See [the API and security limitations](docs/api.md). The native Android debug preview is documented in [android/README.md](android/README.md). Optional encrypted storage is documented in [docs/encryption.md](docs/encryption.md). No production deployment or native client acceptance is claimed.
 
 ## Project records
 
@@ -50,5 +50,7 @@ The initial API supports authenticated topic publishing, cursor-based polling, p
 - [Roadmap](docs/ROADMAP.md)
 - [Competitive objectives](docs/COMPETITIVE-OBJECTIVES.md)
 - [Integrations](docs/INTEGRATIONS.md)
+
+Storage format v2 isolates topic cursors and retention. Existing v1 snapshots are refused without modification; explicit migration is required. See docs/api.md.
 
 Encrypted history supports an offline key-rotation copy rehearsal; see [encryption](docs/encryption.md).
