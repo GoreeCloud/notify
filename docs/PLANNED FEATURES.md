@@ -4,8 +4,8 @@ These are not release claims.
 
 | Priority | Capability | Acceptance |
 | --- | --- | --- |
-| Critical | Account authentication and Android login | Merge and combined tests, expiry/revocation, throttling, HTTPS device verification |
-| Critical | Per-topic cursor and retention isolation | No cross-topic count/activity disclosure, bounded storage, migration and recovery tests |
+| Critical | Account authentication and Android login | Merged server and Android login; production throttling and HTTPS device verification remain |
+| Critical | Per-topic cursor and retention isolation | Implemented topic-local IDs and quotas in this PR; explicit migration and recovery acceptance remain |
 | Critical | Backup and key lifecycle | Restore into isolated environment; key rotation, loss and rollback procedures |
 | High | Android background delivery | Explicit consent and permissions; lifecycle, reboot, battery and delivery tests |
 | High | Native Linux Qt Quick client | Compile, package, run and test against independent API |

@@ -23,7 +23,8 @@ import (
 	"unicode/utf8"
 )
 
-const MaxRetained = 1000
+const MaxRetained = 64 // per topic
+const MaxTopics = 16
 const maxRequest = 8192
 
 var topicPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
@@ -52,12 +53,15 @@ type input struct {
 	Message  string `json:"message"`
 	Priority int    `json:"priority"`
 }
+type topicHistory struct {
+	LastID uint64            `json:"last_id"`
+	Floor  uint64            `json:"floor"`
+	Events []Event           `json:"events"`
+	Keys   map[string]uint64 `json:"idempotency_keys,omitempty"`
+}
 type snapshot struct {
-	Version int               `json:"version"`
-	LastID  uint64            `json:"last_id"`
-	Floor   uint64            `json:"floor"`
-	Events  []Event           `json:"events"`
-	Keys    map[string]uint64 `json:"idempotency_keys,omitempty"`
+	Version int                     `json:"version"`
+	Topics  map[string]topicHistory `json:"topics"`
 }
 type Server struct {
 	mu          sync.Mutex
@@ -67,7 +71,7 @@ type Server struct {
 	credentials []Credential
 	failed      bool
 	inflight    chan struct{}
-	changed     chan struct{}
+	changed     map[string]chan struct{}
 	waiters     chan struct{}
 	auth        *passwordAuth
 	storageKey  []byte
@@ -124,7 +128,31 @@ func (c Config) validate() error {
 			}
 		}
 	}
-	return validateAccounts(c.Accounts)
+	if err := validateAccounts(c.Accounts); err != nil {
+		return err
+	}
+	if len(configTopics(c)) > MaxTopics {
+		return errors.New("too many configured topics")
+	}
+	return nil
+}
+func configTopics(c Config) map[string]bool {
+	topics := map[string]bool{}
+	for _, v := range c.Credentials {
+		for _, ls := range [][]string{v.Read, v.Write} {
+			for _, t := range ls {
+				topics[t] = true
+			}
+		}
+	}
+	for _, v := range c.Accounts {
+		for _, ls := range [][]string{v.Read, v.Write} {
+			for _, t := range ls {
+				topics[t] = true
+			}
+		}
+	}
+	return topics
 }
 func validInput(v input) bool {
 	return utf8.ValidString(v.Title) && utf8.ValidString(v.Message) && len(v.Title) <= 256 &&
@@ -156,12 +184,23 @@ func OpenWithKey(dir string, config Config, key []byte) (*Server, error) {
 		lock.Close()
 		return nil, errors.New("data directory already in use")
 	}
-	s := &Server{dir: dir, lock: lock, credentials: config.Credentials, state: snapshot{Version: 1, Events: []Event{}}, inflight: make(chan struct{}, 32), changed: make(chan struct{}), waiters: make(chan struct{}, 16)}
+	s := &Server{dir: dir, lock: lock, credentials: config.Credentials, state: snapshot{Version: 2, Topics: map[string]topicHistory{}}, inflight: make(chan struct{}, 32), changed: map[string]chan struct{}{}, waiters: make(chan struct{}, 16)}
 	s.auth = newPasswordAuth(config.Accounts)
 	s.storageKey = append([]byte(nil), key...)
 	if err := s.load(); err != nil {
 		s.Close()
 		return nil, err
+	}
+	topics := configTopics(config)
+	for t := range s.state.Topics {
+		topics[t] = true
+	}
+	if len(topics) > MaxTopics {
+		s.Close()
+		return nil, errors.New("configured and retained topics exceed capacity")
+	}
+	for t := range topics {
+		s.changed[t] = make(chan struct{})
 	}
 	return s, nil
 }
@@ -192,26 +231,31 @@ func (s *Server) load() error {
 	if err := strictDecode(bytes.NewReader(raw), &st); err != nil {
 		return errors.New("invalid persisted state")
 	}
-	if st.Version != 1 || st.Floor > st.LastID || st.LastID-st.Floor != uint64(len(st.Events)) || len(st.Events) > MaxRetained {
-		return errors.New("inconsistent persisted state")
+	if st.Version != 2 || st.Topics == nil || len(st.Topics) > MaxTopics {
+		return errors.New("unsupported or invalid storage version; explicit migration required")
 	}
-	for i, e := range st.Events {
-		if e.ID != st.Floor+uint64(i)+1 || !topicPattern.MatchString(e.Topic) || !validInput(input{e.Title, e.Message, e.Priority}) {
-			return errors.New("invalid persisted event")
+	for topic, h := range st.Topics {
+		if !topicPattern.MatchString(topic) || h.Floor > h.LastID || h.LastID-h.Floor != uint64(len(h.Events)) || len(h.Events) > MaxRetained {
+			return errors.New("inconsistent topic history")
 		}
-		if _, err := time.Parse(time.RFC3339Nano, e.CreatedAt); err != nil {
-			return errors.New("invalid persisted timestamp")
+		for i, e := range h.Events {
+			if e.ID != h.Floor+uint64(i)+1 || e.Topic != topic || !validInput(input{e.Title, e.Message, e.Priority}) {
+				return errors.New("invalid persisted event")
+			}
+			if _, err := time.Parse(time.RFC3339Nano, e.CreatedAt); err != nil {
+				return errors.New("invalid persisted timestamp")
+			}
 		}
-	}
-	if len(st.Keys) > len(st.Events) {
-		return errors.New("invalid idempotency records")
-	}
-	seen := map[uint64]bool{}
-	for key, id := range st.Keys {
-		if !tokenPattern.MatchString(key) || id <= st.Floor || id > st.LastID || seen[id] {
-			return errors.New("invalid idempotency record")
+		if len(h.Keys) > len(h.Events) {
+			return errors.New("invalid idempotency records")
 		}
-		seen[id] = true
+		seen := map[uint64]bool{}
+		for key, id := range h.Keys {
+			if !tokenPattern.MatchString(key) || id <= h.Floor || id > h.LastID || seen[id] {
+				return errors.New("invalid idempotency record")
+			}
+			seen[id] = true
+		}
 	}
 	s.state = st
 	return nil
@@ -456,8 +500,9 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, topic string) {
 		fail(w, 503, "storage unavailable")
 		return
 	}
-	if id, ok := s.state.Keys[key]; key != "" && ok {
-		event := s.state.Events[id-s.state.Floor-1]
+	h := s.state.Topics[topic]
+	if id, ok := h.Keys[key]; key != "" && ok {
+		event := h.Events[id-h.Floor-1]
 		if event.Topic != topic || event.Title != v.Title || event.Message != v.Message || event.Priority != v.Priority {
 			fail(w, 409, "idempotency key already used with different content")
 			return
@@ -466,32 +511,36 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, topic string) {
 		respond(w, 201, event)
 		return
 	}
-	if s.failed || s.state.LastID == ^uint64(0) {
-		fail(w, 503, "storage unavailable")
+	if h.LastID == ^uint64(0) {
+		fail(w, 503, "topic storage unavailable")
 		return
 	}
-	e := Event{s.state.LastID + 1, topic, v.Title, v.Message, v.Priority, time.Now().UTC().Format(time.RFC3339Nano)}
-	st := snapshot{Version: 1, LastID: e.ID, Floor: s.state.Floor, Events: append(append([]Event(nil), s.state.Events...), e)}
-	if len(st.Events) > MaxRetained {
-		st.Events = st.Events[1:]
-		st.Floor++
+	e := Event{h.LastID + 1, topic, v.Title, v.Message, v.Priority, time.Now().UTC().Format(time.RFC3339Nano)}
+	next := topicHistory{LastID: e.ID, Floor: h.Floor, Events: append(append([]Event(nil), h.Events...), e), Keys: map[string]uint64{}}
+	if len(next.Events) > MaxRetained {
+		next.Events = next.Events[1:]
+		next.Floor++
 	}
-	st.Keys = make(map[string]uint64, len(s.state.Keys)+1)
-	for k, id := range s.state.Keys {
-		if id > st.Floor {
-			st.Keys[k] = id
+	for k, id := range h.Keys {
+		if id > next.Floor {
+			next.Keys[k] = id
 		}
 	}
 	if key != "" {
-		st.Keys[key] = e.ID
+		next.Keys[key] = e.ID
 	}
+	st := snapshot{Version: 2, Topics: make(map[string]topicHistory, len(s.state.Topics)+1)}
+	for t, history := range s.state.Topics {
+		st.Topics[t] = history
+	}
+	st.Topics[topic] = next
 	if err := s.persist(st); err != nil {
 		fail(w, 503, "storage unavailable; publication outcome may be uncertain")
 		return
 	}
 	s.state = st
-	close(s.changed)
-	s.changed = make(chan struct{})
+	close(s.changed[topic])
+	s.changed[topic] = make(chan struct{})
 	respond(w, 201, e)
 }
 func (s *Server) read(w http.ResponseWriter, r *http.Request, topic string) {
@@ -552,20 +601,21 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, topic string) {
 			fail(w, 503, "storage unavailable")
 			return
 		}
-		if q.Has("after") && after < s.state.Floor {
-			floor := s.state.Floor
+		h := s.state.Topics[topic]
+		if q.Has("after") && after < h.Floor {
+			floor := h.Floor
 			s.mu.Unlock()
 			respond(w, 410, map[string]any{"error": "cursor expired", "earliest_cursor": floor})
 			return
 		}
-		if after > s.state.LastID {
+		if after > h.LastID {
 			s.mu.Unlock()
 			fail(w, 400, "cursor ahead of server")
 			return
 		}
 		events := make([]Event, 0, limit)
-		next := s.state.LastID
-		for _, e := range s.state.Events {
+		next := h.LastID
+		for _, e := range h.Events {
 			if e.ID > after && e.Topic == topic {
 				if len(events) == limit {
 					next = events[len(events)-1].ID
@@ -574,7 +624,7 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, topic string) {
 				events = append(events, e)
 			}
 		}
-		changed := s.changed
+		changed := s.changed[topic]
 		s.mu.Unlock()
 		if len(events) > 0 || expired {
 			respond(w, 200, map[string]any{"events": events, "next_cursor": next})

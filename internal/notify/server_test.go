@@ -63,7 +63,7 @@ func TestAuthIsolationAndPersistence(t *testing.T) {
 		Events []Event `json:"events"`
 		Next   uint64  `json:"next_cursor"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &batch); err != nil || len(batch.Events) != 1 || batch.Events[0].ID != 2 || batch.Next != 2 {
+	if err := json.Unmarshal(w.Body.Bytes(), &batch); err != nil || len(batch.Events) != 1 || batch.Events[0].ID != 1 || batch.Next != 1 {
 		t.Fatalf("invalid page: %s", w.Body.String())
 	}
 	if _, err := Open(dir, testConfig()); err == nil {
@@ -74,9 +74,9 @@ func TestAuthIsolationAndPersistence(t *testing.T) {
 	}
 	s = openTest(t, dir)
 	defer s.Close()
-	w = req(s.Handler(), "GET", "/v1/topics/family/events?after=2", reader, "")
+	w = req(s.Handler(), "GET", "/v1/topics/family/events?after=1", reader, "")
 	expect(t, w, 200)
-	if err := json.Unmarshal(w.Body.Bytes(), &batch); err != nil || len(batch.Events) != 1 || batch.Events[0].ID != 3 || batch.Next != 3 {
+	if err := json.Unmarshal(w.Body.Bytes(), &batch); err != nil || len(batch.Events) != 1 || batch.Events[0].ID != 2 || batch.Next != 2 {
 		t.Fatalf("invalid restart replay: %s", w.Body.String())
 	}
 	if strings.Contains(w.Body.String(), "private") {
@@ -104,12 +104,15 @@ func TestRetentionAndExpiredCursor(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	defer s.Close()
+	h := topicHistory{}
 	for i := 1; i <= MaxRetained; i++ {
-		s.state.Events = append(s.state.Events, Event{uint64(i), "family", "", "hello", 3, "2026-01-01T00:00:00Z"})
+		h.Events = append(h.Events, Event{uint64(i), "family", "", "hello", 3, "2026-01-01T00:00:00Z"})
 	}
-	s.state.LastID = MaxRetained
+	h.LastID = MaxRetained
+	s.state.Topics["family"] = h
 	expect(t, req(s.Handler(), "POST", "/v1/topics/family/events", writer, `{"message":"new"}`), 201)
-	if len(s.state.Events) != MaxRetained || s.state.Floor != 1 || s.state.Events[0].ID != 2 {
+	h = s.state.Topics["family"]
+	if len(h.Events) != MaxRetained || h.Floor != 1 || h.Events[0].ID != 2 {
 		t.Fatal("retention failed")
 	}
 	expect(t, req(s.Handler(), "GET", "/v1/topics/family/events?after=0", reader, ""), 410)
