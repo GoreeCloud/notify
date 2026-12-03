@@ -189,15 +189,17 @@ private fun NotifyScreen() {
                                 try { Protocol.parseTopics(topic).forEach { Protocol.endpoint(origin, it) }; require(Protocol.validToken(token)); events = emptyList(); session++; active = true; status = "Connecting…" }
                                 catch (_: Exception) { status = "Enter a valid HTTPS origin, topic and 64-character token" }
                             }
-                        }, enabled = active || loggingIn || !sending, modifier = Modifier.fillMaxWidth()) { Text(if (active || loggingIn) "Disconnect" else if (passwordMode) "Sign in" else "Connect") }
+                        }, enabled = active || loggingIn || (!sending && !vaultBusy), modifier = Modifier.fillMaxWidth()) { Text(if (active || loggingIn) "Disconnect" else if (passwordMode) "Sign in" else "Connect") }
                         Text("Session data clears on leaving the foreground. No background delivery.", style = MaterialTheme.typography.bodySmall)
                         if (active && !sessionToken && grants.isNotEmpty()) {
                             OutlinedButton(enabled = !vaultBusy && !sending, onClick = {
-                                val profile = SavedConnection(origin, topic, token)
+                                val savedOrigin = origin
+                                val savedTopics = topic
+                                val savedToken = token
                                 vaultBusy = true
                                 scope.launch {
                                     try {
-                                        withContext(Dispatchers.IO) { vault.save(profile) }
+                                        withContext(Dispatchers.IO) { vault.save(SavedConnection(savedOrigin, savedTopics, savedToken)) }
                                         vaultStatus = "Connection saved on this device"
                                     } catch (e: CancellationException) { throw e }
                                     catch (_: Exception) { vaultStatus = "Could not save connection" }
