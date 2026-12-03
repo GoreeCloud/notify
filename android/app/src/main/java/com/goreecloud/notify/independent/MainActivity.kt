@@ -21,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.coroutineScope
 import kotlin.coroutines.coroutineContext
 
 class MainActivity : ComponentActivity() {
@@ -36,6 +37,8 @@ private fun NotifyScreen() {
     var origin by remember { mutableStateOf("") }
     var topic by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
+    var grants by remember { mutableStateOf<List<Grant>>(emptyList()) }
+    var publishTopic by remember { mutableStateOf("") }
     var active by remember { mutableStateOf(false) }
     var passwordMode by remember { mutableStateOf(true) }
     var username by remember { mutableStateOf("") }
@@ -76,6 +79,8 @@ private fun NotifyScreen() {
         title = ""
         message = ""
         events = emptyList()
+        grants = emptyList()
+        publishTopic = ""
         status = reason
     }
     DisposableEffect(lifecycle) {
@@ -87,19 +92,35 @@ private fun NotifyScreen() {
     }
     LaunchedEffect(active, session) {
         if (active) {
-            var cursor: Long? = null
+            val generation = session
+            val connectedOrigin = origin
+            val connectedToken = token
+            val requested = Protocol.parseTopics(topic)
             try {
-                while (true) {
-                    val batch = Protocol.read(origin, topic, token, cursor)
-                    coroutineContext.ensureActive()
-                    cursor = batch.cursor
-                    events = (batch.events.asReversed() + events).take(100)
-                    status = "Connected · $topic"
+                val discovered = Protocol.grants(connectedOrigin, connectedToken)
+                coroutineContext.ensureActive()
+                require(generation == session)
+                val selected = requested.map { name -> discovered.firstOrNull { it.topic == name }
+                    ?: throw IllegalArgumentException("Topic not granted") }
+                grants = selected
+                publishTopic = selected.filter { it.write }.singleOrNull()?.topic ?: ""
+                status = "Connected · ${selected.size} topics"
+                coroutineScope {
+                    for (grant in selected.filter { it.read }) launch {
+                        var cursor: Long? = null
+                        while (true) {
+                            val batch = Protocol.read(connectedOrigin, grant.topic, connectedToken, cursor)
+                            coroutineContext.ensureActive()
+                            if (generation != session) return@launch
+                            cursor = batch.cursor
+                            events = mergeInbox(events, batch.events)
+                        }
+                    }
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: ProtocolFailure) {
-                disconnect(if (e.status == 410) "History gap: reconnect to load retained messages" else "Connection stopped · HTTP ${e.status}")
-            } catch (_: Exception) { disconnect("Connection stopped · check HTTPS and server") }
+                if (generation == session) disconnect(if (e.status == 410) "History gap: reconnect to load retained messages" else "Connection stopped · HTTP ${e.status}")
+            } catch (_: Exception) { if (generation == session) disconnect("Connection stopped · check HTTPS, server and topic grants") }
         }
     }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -114,7 +135,7 @@ private fun NotifyScreen() {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Connection", style = MaterialTheme.typography.titleLarge)
                         OutlinedTextField(origin, { origin = it }, label = { Text("HTTPS server origin") }, enabled = !active && !sending && !loggingIn, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, enabled = !active && !sending && !loggingIn, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(topic, { topic = it }, label = { Text("Topics (1–4, comma separated)") }, enabled = !active && !sending && !loggingIn, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = passwordMode, onClick = { passwordMode = true; token = ""; password = "" }, label = { Text("Account") }, enabled = !active && !loggingIn && !sending)
                             FilterChip(selected = !passwordMode, onClick = { passwordMode = false; token = ""; password = "" }, label = { Text("Access token") }, enabled = !active && !loggingIn && !sending)
@@ -129,7 +150,7 @@ private fun NotifyScreen() {
                             if (active || loggingIn) { disconnect("Disconnected") }
                             else if (passwordMode) {
                                 try {
-                                    Protocol.endpoint(origin, topic)
+                                    Protocol.parseTopics(topic).forEach { Protocol.endpoint(origin, it) }
                                     require(Protocol.validLogin(username,password))
                                     session++
                                     val generation = session
@@ -158,7 +179,7 @@ private fun NotifyScreen() {
                                     }
                                 } catch (_: Exception) { status = "Enter a valid HTTPS origin, topic, username and password" }
                             } else {
-                                try { Protocol.endpoint(origin, topic); require(Protocol.validToken(token)); events = emptyList(); session++; active = true; status = "Connecting…" }
+                                try { Protocol.parseTopics(topic).forEach { Protocol.endpoint(origin, it) }; require(Protocol.validToken(token)); events = emptyList(); session++; active = true; status = "Connecting…" }
                                 catch (_: Exception) { status = "Enter a valid HTTPS origin, topic and 64-character token" }
                             }
                         }, enabled = active || loggingIn || !sending, modifier = Modifier.fillMaxWidth()) { Text(if (active || loggingIn) "Disconnect" else if (passwordMode) "Sign in" else "Connect") }
@@ -166,20 +187,39 @@ private fun NotifyScreen() {
                     }
                 }
             }
-            if (active) item {
+            if (active && grants.isNotEmpty()) item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Subscriptions", style = MaterialTheme.typography.titleLarge)
+                        grants.forEach { grant ->
+                            Text("${grant.topic} · " + when {
+                                grant.read && grant.write -> "Read and publish"
+                                grant.read -> "Read only"
+                                else -> "Publish only"
+                            })
+                        }
+                    }
+                }
+            }
+            if (active && grants.any { it.write }) item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Publish", style = MaterialTheme.typography.titleLarge)
+                        grants.filter { it.write }.forEach { grant ->
+                            FilterChip(selected = publishTopic == grant.topic, onClick = { publishTopic = grant.topic },
+                                label = { Text(grant.topic) }, enabled = !sending)
+                        }
                         OutlinedTextField(title, { title = it.take(256) }, label = { Text("Title") }, enabled = !sending, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(message, { message = it.take(4096) }, label = { Text("Message") }, enabled = !sending, modifier = Modifier.fillMaxWidth())
                         Text("Priority $priority")
                         Slider(value = priority.toFloat(), onValueChange = { priority = it.toInt() }, valueRange = 1f..5f, steps = 3, enabled = !sending)
-                        Button(enabled = !sending && message.isNotBlank(), onClick = {
+                        Button(enabled = !sending && publishTopic.isNotEmpty() && message.isNotBlank(), onClick = {
                             sending = true
                             val generation = session
+                            val targetTopic = publishTopic
                             publishJob = scope.launch {
                                 try {
-                                    Protocol.publish(origin, topic, token, title, message, priority)
+                                    Protocol.publish(origin, targetTopic, token, title, message, priority)
                                     coroutineContext.ensureActive()
                                     if (generation == session) { title = ""; message = ""; status = "Published" }
                                 } catch (e: CancellationException) { throw e }
@@ -192,12 +232,12 @@ private fun NotifyScreen() {
             }
             item { Text("Inbox · ${events.size}", style = MaterialTheme.typography.titleLarge) }
             if (events.isEmpty()) item { Text("No notifications in this session.") }
-            items(events, key = { it.id }) { event ->
+            items(events, key = { "${it.topic}/${it.id}" }) { event ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(event.title.ifBlank { "Notification" }, style = MaterialTheme.typography.titleMedium)
                         Text(event.message)
-                        Text("Priority ${event.priority} · #${event.id}", style = MaterialTheme.typography.labelMedium)
+                        Text("${event.topic} · Priority ${event.priority} · #${event.id}", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

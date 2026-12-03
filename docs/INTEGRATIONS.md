@@ -18,3 +18,5 @@ Root source license Apache-2.0; vendored UI source retains separate MIT license 
 Key rotation uses the Go standard library and an offline local copy; no external key manager integration.
 
 Offline migration uses the Go standard library; no external store or identity integration.
+
+Android topic discovery uses independent Notify API and existing pinned GoreeCloud UI; no new dependencies.

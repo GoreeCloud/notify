@@ -19,3 +19,5 @@ Local password sessions (PR 11) use salted verifiers, 30-minute expiry, scoped g
 Offline key rotation copy: local tests verify re-encryption, old-key rejection, preserved source, source lock and replay. See encryption.md.
 
 Legacy storage migration: synthetic plaintext/encrypted copy and overflow refusal tests passed; production upgrade not qualified.
+
+Android multi-topic foreground preview: local APK build and unit tests; real HTTPS/device and reconnect qualification remain.

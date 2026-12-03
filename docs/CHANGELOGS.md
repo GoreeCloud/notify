@@ -20,3 +20,5 @@ No official Stable release has been published.
 - Development change: stopped-source encrypted key rotation into a new verified private copy; no live cutover.
 
 - Development change: explicit loss-refusing v1-to-v2 copy migration with source lock and reopen validation.
+
+- Android development change: explicit multi-topic foreground subscriptions, topic-scoped cursor and inbox keys, permission-aware publishing.

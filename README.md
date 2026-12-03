@@ -56,3 +56,5 @@ Storage format v2 isolates topic cursors and retention. Existing v1 snapshots ar
 Encrypted history supports an offline key-rotation copy rehearsal; see [encryption](docs/encryption.md).
 
 Offline v1 copy migration preserves retained events and idempotency mapping or refuses over-capacity input; client cursor reset required. See [migration](docs/migration.md).
+
+Native Android foreground preview supports explicit multi-topic subscriptions (1–4) and permission-aware publishing. See [Android](android/README.md).

@@ -16,3 +16,5 @@ No superiority or feature parity claim. Evaluate upstream alternatives and licen
 Owner-controlled offline re-encryption and replay tests advance recovery objectives; no automatic rotation claim.
 
 Loss-refusing internal snapshot migration advances recovery objectives; ntfy migration remains distinct.
+
+Native multi-topic inbox supports explicit scope and bounded retrieval; no background delivery claim.

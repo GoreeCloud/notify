@@ -18,3 +18,5 @@ These are not release claims.
 Offline key rotation copy is implemented in this change; scheduling, key custody and production recovery acceptance remain.
 
 Storage migration copy implemented locally; operator recovery and client cursor reset acceptance pending.
+
+Multi-topic foreground subscriptions implemented in this change; background delivery and device acceptance remain.

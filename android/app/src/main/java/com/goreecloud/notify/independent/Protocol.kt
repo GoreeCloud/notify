@@ -9,7 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-internal data class Event(val id: Long, val title: String, val message: String, val priority: Int)
+internal data class Event(val topic: String, val id: Long, val title: String, val message: String, val priority: Int)
+internal data class Grant(val topic: String, val read: Boolean, val write: Boolean)
 internal data class Batch(val events: List<Event>, val cursor: Long)
 internal class ProtocolFailure(val status: Int): Exception("HTTP $status")
 internal object Protocol {
@@ -24,6 +25,26 @@ internal object Protocol {
     fun endpoint(origin: String, topic: String): URI {
         require(topicPattern.matches(topic))
         return baseOrigin(origin).resolve("/v1/topics/$topic/events")
+    }
+    fun parseTopics(value: String): List<String> {
+        val topics = value.split(",").map { it.trim() }
+        require(topics.size in 1..4 && topics.distinct().size == topics.size && topics.all { topicPattern.matches(it) })
+        return topics
+    }
+    fun grantsEndpoint(origin: String): URI = baseOrigin(origin).resolve("/v1/topics")
+    suspend fun grants(origin: String, token: String): List<Grant> {
+        val values = request(grantsEndpoint(origin), token).getJSONArray("topics")
+        require(values.length() <= 16)
+        val grants = (0 until values.length()).map { i ->
+            val item = values.getJSONObject(i)
+            val topic = item.getString("topic")
+            val read = item.getBoolean("read")
+            val write = item.getBoolean("write")
+            require(topicPattern.matches(topic) && (read || write))
+            Grant(topic, read, write)
+        }
+        require(grants.map { it.topic }.distinct().size == grants.size)
+        return grants
     }
     fun sessionEndpoint(origin: String): URI = baseOrigin(origin).resolve("/v1/session")
     fun validLogin(username: String, password: String): Boolean = Regex("^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$").matches(username) && password.toByteArray(Charsets.UTF_8).size in 12..256
@@ -90,7 +111,7 @@ internal object Protocol {
             val id = item.getLong("id")
             require(id > previous && item.getString("topic") == topic)
             previous = id
-            Event(id, item.getString("title"), item.getString("message"), item.getInt("priority"))
+            Event(topic, id, item.getString("title"), item.getString("message"), item.getInt("priority"))
         }
         val cursor = data.getLong("next_cursor")
         require(cursor >= previous)
