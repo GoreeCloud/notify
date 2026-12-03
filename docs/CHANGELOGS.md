@@ -11,3 +11,8 @@ No official Stable release has been published.
 - PR 10: optional authenticated encrypted snapshots and isolated restored-copy test.
 - Main evidence: 20d131c. Encryption mode mismatch rejects existing plaintext; no automatic migration.
 - PR 11: local account sessions in review; not included in this verified baseline. Android account interface also remains development work until separately merged and qualified.
+
+## Topic-local history development change
+
+- PR 11: password sessions merged; PR 12: Android account login merged; PR 13: six required repository records merged.
+- This change: storage format v2, 64 retained events per topic, 16 total configured/retained topics, per-topic IDs, idempotency and wake channels. Legacy v1 data refused unchanged; explicit copy migration and client cursor reset required before upgrade. No release or production cutover.

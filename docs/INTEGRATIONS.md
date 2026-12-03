@@ -3,7 +3,7 @@
 | System | Current state | Boundary |
 | --- | --- | --- |
 | GoreeCloud UI | Pinned Android Material 3 Expressive source adapter from gc-ui commit 605bfb29ae6c83ecc75896b0abcda330fe193401 | MIT source notice retained; no claim of full platform or device acceptance |
-| GoreeCloud Identity | Pending | Local password preview in PR 11 is not Identity integration |
+| GoreeCloud Identity | Pending | Merged local password preview (PR 11) is not Identity integration |
 | GoreeShield | Pending | Encrypted history and session clearing are local controls, not an integrated policy engine |
 | Wardveil | Pending | No external threat detection, telemetry or policy integration claimed |
 | GoreeCloud Mesh | Pending | No verified orchestration or cross-product data exchange |
