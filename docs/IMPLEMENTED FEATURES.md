@@ -17,3 +17,5 @@ Source references: [API](api.md), [CLI](cli.md), [encryption](encryption.md), [A
 Local password sessions (PR 11) use salted verifiers, 30-minute expiry, scoped grants and revocation. No production Identity integration. Topic storage v2 changes ID semantics and rejects v1 files.
 
 Offline key rotation copy: local tests verify re-encryption, old-key rejection, preserved source, source lock and replay. See encryption.md.
+
+Legacy storage migration: synthetic plaintext/encrypted copy and overflow refusal tests passed; production upgrade not qualified.

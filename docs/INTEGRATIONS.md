@@ -16,3 +16,5 @@
 Root source license Apache-2.0; vendored UI source retains separate MIT license in android/gc-ui-compose/LICENSE. Full dependency/license inventory and release clearance remain acceptance work. Never include tokens, passwords or storage keys in documentation.
 
 Key rotation uses the Go standard library and an offline local copy; no external key manager integration.
+
+Offline migration uses the Go standard library; no external store or identity integration.

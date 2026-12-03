@@ -10,3 +10,5 @@
 Do not set dates or completion percentages without verified evidence. The existing ntfy service remains independent and operationally separate.
 
 Offline encrypted key rotation rehearsal: see encryption.md. Production recovery acceptance still required.
+
+Legacy v1 copy migration is available for isolated rehearsals; no automatic upgrade.
