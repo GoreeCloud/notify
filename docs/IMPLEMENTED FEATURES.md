@@ -13,3 +13,5 @@ Verified main baseline: 20d131c (December 3, 2026). Early Alpha.
 | Packaging | Nonroot restricted Compose preview | PR 4; runtime and production isolation unqualified |
 
 Source references: [API](api.md), [CLI](cli.md), [encryption](encryption.md), [Android](../android/README.md). No production deployment or replacement of ntfy.
+
+Offline key rotation copy: local tests verify re-encryption, old-key rejection, preserved source, source lock and replay. See encryption.md.

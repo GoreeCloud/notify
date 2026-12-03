@@ -11,3 +11,5 @@ No official Stable release has been published.
 - PR 10: optional authenticated encrypted snapshots and isolated restored-copy test.
 - Main evidence: 20d131c. Encryption mode mismatch rejects existing plaintext; no automatic migration.
 - PR 11: local account sessions in review; not included in this verified baseline. Android account interface also remains development work until separately merged and qualified.
+
+- Development change: stopped-source encrypted key rotation into a new verified private copy; no live cutover.

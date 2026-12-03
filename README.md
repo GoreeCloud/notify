@@ -50,3 +50,5 @@ The initial API supports authenticated topic publishing, cursor-based polling, p
 - [Roadmap](docs/ROADMAP.md)
 - [Competitive objectives](docs/COMPETITIVE-OBJECTIVES.md)
 - [Integrations](docs/INTEGRATIONS.md)
+
+Encrypted history supports an offline key-rotation copy rehearsal; see [encryption](docs/encryption.md).

@@ -14,3 +14,5 @@ These are not release claims.
 | High | MIPS | Verified contracts, least privilege and enforcement evidence |
 | High | Isolated HTTPS container deployment | Health, private data, network boundaries, backup and rollback |
 | Later | ntfy migration | Compatibility fixture, loss/duplicate checks, tested restore and rollback before authorized cutover |
+
+Offline key rotation copy is implemented in this change; scheduling, key custody and production recovery acceptance remain.
