@@ -52,3 +52,5 @@ The initial API supports authenticated topic publishing, cursor-based polling, p
 - [Integrations](docs/INTEGRATIONS.md)
 
 Storage format v2 isolates topic cursors and retention. Existing v1 snapshots are refused without modification; explicit migration is required. See docs/api.md.
+
+Offline v1 copy migration preserves retained events and idempotency mapping or refuses over-capacity input; client cursor reset required. See [migration](docs/migration.md).

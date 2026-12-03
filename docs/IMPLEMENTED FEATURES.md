@@ -15,3 +15,5 @@ Verified preceding main baseline: 553df29 (December 3, 2026). Early Alpha; topic
 Source references: [API](api.md), [CLI](cli.md), [encryption](encryption.md), [Android](../android/README.md). No production deployment or replacement of ntfy.
 
 Local password sessions (PR 11) use salted verifiers, 30-minute expiry, scoped grants and revocation. No production Identity integration. Topic storage v2 changes ID semantics and rejects v1 files.
+
+Legacy storage migration: synthetic plaintext/encrypted copy and overflow refusal tests passed; production upgrade not qualified.

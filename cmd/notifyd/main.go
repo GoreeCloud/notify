@@ -20,6 +20,33 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "migrate-v1-copy" {
+		f := flag.NewFlagSet("migrate-v1-copy", flag.ExitOnError)
+		source := f.String("source", "", "stopped legacy source directory")
+		dest := f.String("destination", "", "new private destination")
+		cfg := f.String("config", "", "private credential configuration")
+		keyPath := f.String("storage-key-file", "", "existing private storage key file, if encrypted")
+		f.Parse(os.Args[2:])
+		if f.NArg() != 0 || *source == "" || *dest == "" || *cfg == "" {
+			log.Fatal("source, destination and config required")
+		}
+		c, err := notify.LoadConfig(*cfg)
+		if err != nil {
+			log.Fatal("invalid config")
+		}
+		var key []byte
+		if *keyPath != "" {
+			key, err = notify.LoadStorageKey(*keyPath)
+			if err != nil {
+				log.Fatal("invalid storage key file")
+			}
+		}
+		if err = notify.MigrateLegacyCopy(*source, *dest, c, key); err != nil {
+			log.Fatal("migration refused or failed; original snapshot retained; inspect destination")
+		}
+		fmt.Println("Verified migrated copy; reset all clients' cursors before using it")
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "hash-password" {
 		// Read from stdin, never arguments or environment. Use a private input source.
 		raw, err := io.ReadAll(io.LimitReader(os.Stdin, 1025))

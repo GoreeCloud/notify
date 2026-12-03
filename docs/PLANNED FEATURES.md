@@ -14,3 +14,5 @@ These are not release claims.
 | High | MIPS | Verified contracts, least privilege and enforcement evidence |
 | High | Isolated HTTPS container deployment | Health, private data, network boundaries, backup and rollback |
 | Later | ntfy migration | Compatibility fixture, loss/duplicate checks, tested restore and rollback before authorized cutover |
+
+Storage migration copy implemented locally; operator recovery and client cursor reset acceptance pending.
