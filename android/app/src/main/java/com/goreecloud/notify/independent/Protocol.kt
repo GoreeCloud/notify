@@ -2,6 +2,8 @@ package com.goreecloud.notify.independent
 
 import java.net.URI
 import java.net.Proxy
+import java.util.Base64
+import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,25 +15,37 @@ internal class ProtocolFailure(val status: Int): Exception("HTTP $status")
 internal object Protocol {
     private val topicPattern = Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
     private val tokenPattern = Regex("^[a-f0-9]{64}$")
-    fun endpoint(origin: String, topic: String): URI {
+    private fun baseOrigin(origin: String): URI {
         val uri = URI(origin)
         require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null &&
-            uri.rawQuery == null && uri.rawFragment == null && (uri.rawPath == "" || uri.rawPath == "/") &&
-            topicPattern.matches(topic)) { "Enter an HTTPS origin and valid topic" }
-        return uri.resolve("/v1/topics/$topic/events")
+            uri.rawQuery == null && uri.rawFragment == null && (uri.rawPath == "" || uri.rawPath == "/")) { "Enter an HTTPS origin" }
+        return uri
+    }
+    fun endpoint(origin: String, topic: String): URI {
+        require(topicPattern.matches(topic))
+        return baseOrigin(origin).resolve("/v1/topics/$topic/events")
+    }
+    fun sessionEndpoint(origin: String): URI = baseOrigin(origin).resolve("/v1/session")
+    fun validLogin(username: String, password: String): Boolean = Regex("^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$").matches(username) && password.toByteArray(Charsets.UTF_8).size in 12..256
+    private fun basicHeader(username: String, password: String): String {
+        require(validLogin(username,password))
+        return "Basic " + Base64.getEncoder().encodeToString("$username:$password".toByteArray(Charsets.UTF_8))
     }
     fun validToken(token: String) = tokenPattern.matches(token)
-    private suspend fun request(uri: URI, token: String, payload: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun request(uri: URI, token: String, payload: JSONObject? = null): JSONObject {
         require(validToken(token))
+        return exchange(uri, "Bearer $token", if (payload == null) "GET" else "POST", payload, if (payload == null) 200 else 201)
+    }
+    private suspend fun exchange(uri: URI, authorization: String, method: String, payload: JSONObject?, expected: Int): JSONObject = withContext(Dispatchers.IO) {
         val c = uri.toURL().openConnection(Proxy.NO_PROXY) as HttpsURLConnection
         try {
             c.instanceFollowRedirects = false
             c.connectTimeout = 5000
             c.readTimeout = 15000
-            c.setRequestProperty("Authorization", "Bearer $token")
+            c.requestMethod = method
+            c.setRequestProperty("Authorization", authorization)
             c.setRequestProperty("Accept", "application/json")
             if (payload != null) {
-                c.requestMethod = "POST"
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
                 val body = payload.toString().toByteArray(Charsets.UTF_8)
@@ -39,7 +53,7 @@ internal object Protocol {
                 c.outputStream.use { it.write(body) }
             }
             val code = c.responseCode
-            if (code != if (payload == null) 200 else 201) throw ProtocolFailure(code)
+            if (code != expected) throw ProtocolFailure(code)
             val bytes = c.inputStream.use { stream ->
                 val buffer = java.io.ByteArrayOutputStream()
                 val chunk = ByteArray(8192)
@@ -53,6 +67,16 @@ internal object Protocol {
             }
             JSONObject(bytes.toString(Charsets.UTF_8))
         } finally { c.disconnect() }
+    }
+    suspend fun login(origin: String, username: String, password: String): String {
+        val data = exchange(sessionEndpoint(origin), basicHeader(username,password), "POST", null, 201)
+        val token = data.getString("token")
+        require(validToken(token) && Instant.parse(data.getString("expires_at")).isAfter(Instant.now()))
+        return token
+    }
+    suspend fun revoke(origin: String, token: String) {
+        require(validToken(token))
+        exchange(sessionEndpoint(origin), "Bearer $token", "DELETE", null, 200)
     }
     suspend fun read(origin: String, topic: String, token: String, after: Long?): Batch {
         val uri = endpoint(origin, topic)
