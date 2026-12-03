@@ -18,3 +18,5 @@ Owner-controlled offline re-encryption and replay tests advance recovery objecti
 Loss-refusing internal snapshot migration advances recovery objectives; ntfy migration remains distinct.
 
 Native multi-topic inbox supports explicit scope and bounded retrieval; no background delivery claim.
+
+Owner-controlled opt-in device credential storage advances privacy goals; no permanent password login claim.

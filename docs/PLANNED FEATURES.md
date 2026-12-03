@@ -20,3 +20,5 @@ Offline key rotation copy is implemented in this change; scheduling, key custody
 Storage migration copy implemented locally; operator recovery and client cursor reset acceptance pending.
 
 Multi-topic foreground subscriptions implemented in this change; background delivery and device acceptance remain.
+
+Saved scoped-token connection is implemented in this change; account refresh and device/background qualification remain.

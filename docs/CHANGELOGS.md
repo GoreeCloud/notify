@@ -22,3 +22,5 @@ No official Stable release has been published.
 - Development change: explicit loss-refusing v1-to-v2 copy migration with source lock and reopen validation.
 
 - Android development change: explicit multi-topic foreground subscriptions, topic-scoped cursor and inbox keys, permission-aware publishing.
+
+- Android development change: opt-in Keystore-encrypted saved connection, explicit load/forget; no password persistence.

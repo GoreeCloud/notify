@@ -14,3 +14,5 @@ Offline encrypted key rotation rehearsal: see encryption.md. Production recovery
 Legacy v1 copy migration is available for isolated rehearsals; no automatic upgrade.
 
 Android foreground multi-topic preview advances native client milestone; background delivery remains pending.
+
+Opt-in saved connection groundwork precedes background delivery; no automatic connection or device qualification.

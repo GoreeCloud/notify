@@ -21,3 +21,5 @@ Offline key rotation copy: local tests verify re-encryption, old-key rejection, 
 Legacy storage migration: synthetic plaintext/encrypted copy and overflow refusal tests passed; production upgrade not qualified.
 
 Android multi-topic foreground preview: local APK build and unit tests; real HTTPS/device and reconnect qualification remain.
+
+Android scoped-token vault preview: local JVM authenticated-codec tests and APK build; physical Keystore acceptance pending.
