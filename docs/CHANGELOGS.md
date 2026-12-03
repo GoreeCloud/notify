@@ -17,4 +17,8 @@ No official Stable release has been published.
 - PR 11: password sessions merged; PR 12: Android account login merged; PR 13: six required repository records merged.
 - This change: storage format v2, 64 retained events per topic, 16 total configured/retained topics, per-topic IDs, idempotency and wake channels. Legacy v1 data refused unchanged; explicit copy migration and client cursor reset required before upgrade. No release or production cutover.
 
+- Development change: stopped-source encrypted key rotation into a new verified private copy; no live cutover.
+
+- Development change: explicit loss-refusing v1-to-v2 copy migration with source lock and reopen validation.
+
 - Android development change: explicit multi-topic foreground subscriptions, topic-scoped cursor and inbox keys, permission-aware publishing.
