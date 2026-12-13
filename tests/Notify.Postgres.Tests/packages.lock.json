@@ -23,6 +23,12 @@
           "Microsoft.Extensions.Logging.Abstractions": "10.0.0"
         }
       },
+      "notify.api": {
+        "type": "Project",
+        "dependencies": {
+          "Notify.Postgres": "[1.0.0, )"
+        }
+      },
       "notify.core": {
         "type": "Project"
       },

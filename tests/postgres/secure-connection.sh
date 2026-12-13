@@ -49,3 +49,5 @@ mkdir -m 700 "$tls/client"
 cp "$tls/ca.crt" "$tls/wrong.crt" "$tls/password" "$tls/client/"
 chmod 600 "$tls/client/password"
 docker run --rm --network "container:$cid" --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 2 --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -v "$PWD:/src:ro" -v "$tls/client:/fixture-tls:ro" -w /src "$sdk" dotnet tests/Notify.Postgres.Tests/bin/Release/net10.0/Notify.Postgres.Tests.dll --secure-connection
+
+docker run --rm --network "container:$cid" --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 2 --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -v "$PWD:/src:ro" -v "$tls/client:/fixture-tls:ro" -w /src "$sdk" dotnet tests/Notify.Postgres.Tests/bin/Release/net10.0/Notify.Postgres.Tests.dll --http-api
