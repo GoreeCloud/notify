@@ -1,0 +1,11 @@
+# Notify engineering scope
+
+This repository owns the independent Notify source, imported Notifo subset, offline CLI, and internal PostgreSQL foundation. Public repository instructions contain no private infrastructure or account configuration. Use operator-controlled deployments; no fallback to a maintainer endpoint.
+
+- Review README, SECURITY.md, docs/IMPORTS.md, docs/PERSISTENCE.md and docs/ACCESS.md.
+- Preserve upstream notices and verify `sha256sum -c engines/notifo/MANIFEST.sha256`.
+- Run `dotnet run --project tests/Notify.Tests -c Release` with .NET 10 and `bash tests/postgres/run.sh` on a Docker-capable isolated Linux development host. Never run fixture SQL against a live database. Both GitHub checks are required on reviewed PRs.
+- Never grant runtime users raw internal function or table access; derive scope from authenticated principals, lock grants before admission, use bounded inputs, and test denied paths and concurrency.
+- Do not claim an operational Identity, MIPS, provider, native client or release without verified evidence. Review dependency provenance and licensing before imports. No secrets, private data or production changes in public source.
+- GitHub owns source and exact revision evidence; the operator's authorized canonical documentation and work management records own project documentation and tasks.
+- Done means actual functionality, relevant passing regression/negative checks, reviewed PR, updated docs and exact source/readback evidence. Deployment and release acceptance are separate.

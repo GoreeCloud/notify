@@ -18,3 +18,5 @@ PostgreSQL 16.16 pinned OCI digest in tests/postgres/run.sh. Network-none, no pu
 bash tests/postgres/run.sh
 ```
 Fixture exercises publication, duplicates/conflicts, invalid input, rollback, recipient/tenant scope, replay pagination, lease claims, generation fencing, retry delay, exhaustion, untrusted role denial, separate-session duplicate publication and competing claims, actual lock observation for commit-order replay, abrupt database termination, committed event/outbox recovery, uncommitted rollback and subsequent gap-free publication. Disposable container and its volume are removed by exact ID. Hosted verification is distinct from local evidence.
+
+The separate migration 002-access.sql adds restricted capability groups and scoped wrappers (see ACCESS.md). The underlying functions remain private. The original fixture continues to test raw storage as the disposable owner; the access fixture exercises actual restricted sessions. No external API or production credentials are installed.

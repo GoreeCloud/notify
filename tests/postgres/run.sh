@@ -82,4 +82,5 @@ done
 [[ "$(psql -Atc "SELECT count(*) FROM notify.outbox WHERE tenant='$t'")" == 2 ]]
 [[ "$(psql -Atc "SELECT seq FROM notify.publish('$t','$r','$p','after-crash','race','{}')")" == 3 ]]
 echo 'PASS abrupt process termination, committed outbox recovery and uncommitted rollback'
+. tests/postgres/access.sh
 echo 'POSTGRES_FIXTURE_PASSED'

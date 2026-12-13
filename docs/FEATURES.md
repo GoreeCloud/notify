@@ -5,3 +5,5 @@ Initial development slice: topic syntax validation, case-sensitive canonical IDs
 Planned: inbox and search; topics/subscriptions; durable events and queue; email, web push, SMS and native push; receipts and replay; scheduling, escalation, preferences, attachments, retention, rate limits, device revocation, diagnostics; native Android, Linux, web, iOS, Windows and macOS; SDK/API/MCP. Signature features: Notify Pulse, Studio, Guardian, Replay, Focus, Actions, Digest, Bridge, Timeline and Intelligence (consented AI). No planned capability is represented as implemented.
 
 Database foundation: internal PostgreSQL event persistence, atomic outbox, scoped idempotency, replay sequence, fenced leases, bounded retry and dead-letter state; locally verified including concurrent sessions and abrupt database restart. No application-level DB adapter, authentication or provider delivery yet. See PERSISTENCE.md.
+
+Database access increment: explicit authenticated-session publisher, recipient and worker capability separation; scope/consent checks, grant-row lock serialization and worker ownership fencing. See ACCESS.md. No external API or real Identity integration.

@@ -7,3 +7,6 @@ Local qualification: exact upstream manifest 8/8; 52 executable assertions; thre
 
 ## Development increment — durable events
 Original PostgreSQL schema and internal functions: atomic event/outbox creation, scoped idempotency and commit-ordered replay, fenced leases and bounded retries. Local PostgreSQL 16.16 fixture passed concurrency, role denial and abrupt database termination/recovery. No actual provider or service deployment.
+
+## Development increment — scoped database access
+Separate publisher, recipient and worker capabilities with session-derived identity, explicit grants and publication consent, revocation serialization, and worker-owned lease completion. Restricted-role negative tests and concurrent revocation fixture extend the original PostgreSQL tests. Original Notifo manifest unchanged. No live role changes, real authentication or delivery.

@@ -20,3 +20,5 @@ The policy evaluator accepts synthetic authorization/consent inputs; these are N
 Run the isolated PostgreSQL fixture with Docker using `bash tests/postgres/run.sh`. See [persistence design and acceptance](docs/PERSISTENCE.md) for scope and failure semantics.
 
 MIT for original source; imported files retain upstream MIT notices. See licenses/Notifo-MIT.txt and docs/IMPORTS.md.
+
+The [scoped database access foundation](docs/ACCESS.md) separates publisher, recipient and worker capabilities using explicit grants bound to authenticated PostgreSQL sessions. This is an internal database contract, not a public authentication API or a live service.
