@@ -7,3 +7,5 @@ Planned: inbox and search; topics/subscriptions; durable events and queue; email
 Database foundation: internal PostgreSQL event persistence, atomic outbox, scoped idempotency, replay sequence, fenced leases, bounded retry and dead-letter state; locally verified including concurrent sessions and abrupt database restart. No application-level DB adapter, authentication or provider delivery yet. See PERSISTENCE.md.
 
 Database access increment: explicit authenticated-session publisher, recipient and worker capability separation; scope/consent checks, grant-row lock serialization and worker ownership fencing. See ACCESS.md. No external API or real Identity integration.
+
+Application data adapter: actual .NET 10/Npgsql parameterized access to scoped publication, replay and worker wrappers; bounded inputs, safe error categories and cancellation. 39 isolated database integration assertions passed locally. See ADAPTER.md.

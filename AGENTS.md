@@ -9,3 +9,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 - Do not claim an operational Identity, MIPS, provider, native client or release without verified evidence. Review dependency provenance and licensing before imports. No secrets, private data or production changes in public source.
 - GitHub owns source and exact revision evidence; the operator's authorized canonical documentation and work management records own project documentation and tasks.
 - Done means actual functionality, relevant passing regression/negative checks, reviewed PR, updated docs and exact source/readback evidence. Deployment and release acceptance are separate.
+
+- For database adapter changes, also review docs/ADAPTER.md and run bash tests/postgres/run-adapter.sh. Restore only the adapter's exact locked packages from the explicit source configuration; do not add network dependency to the offline core or CLI. Never log raw connection strings, provider errors, or parameters.
