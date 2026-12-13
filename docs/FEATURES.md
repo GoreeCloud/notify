@@ -11,3 +11,5 @@ Database access increment: explicit authenticated-session publisher, recipient a
 Application data adapter: actual .NET 10/Npgsql parameterized access to scoped publication, replay and worker wrappers; bounded inputs, safe error categories and cancellation. 39 isolated database integration assertions passed locally. See ADAPTER.md.
 
 Corrected payload and lease invariants: duplicate-property rejection at raw adapter boundary, 32-container maximum persisted/replayed depth, stale worker identity removed on terminal transitions. Transactional migration and legacy-data refusal verified. Adapter fixture 52 checks.
+
+Verified storage connection factory: explicit operator configuration, encrypted authenticated PostgreSQL connections, role admission, bounded pooling and sanitized failures. Isolated TLS/SCRAM fixture passed 23 checks plus 52 original adapter checks. No public HTTP listener or actual Identity integration.

@@ -16,3 +16,6 @@ Original parameterized Npgsql adapter for scoped publication, replay and worker 
 
 ## Development correction — payload and lease invariants
 Three baseline defects reproduced in disposable fixture: ambiguous duplicate JSON properties admitted, excessive nesting admitted, stale worker metadata after exhausted lease reaping. Fixed application validation/replay, database depth and actor invariants, migration refusal/rollback and terminal cleanup. Adapter fixture now passes 52 checks; prior persistence, security, concurrency and crash recovery suite plus legacy upgrade tests passed locally. No dependency change or production mutation.
+
+## Development increment — verified storage connection admission
+SecureConnection factory requires explicit configuration and verified TLS/SCRAM with channel binding; admits only the configured restricted capability login, with bounded pooling and sanitized errors. 23 isolated TLS checks and 52 existing adapter checks passed locally; dependency versions and Notifo import unchanged. No actual Identity integration, HTTP service, deployment or release.

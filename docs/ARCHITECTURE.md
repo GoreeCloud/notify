@@ -9,3 +9,5 @@ Storage increment: original PostgreSQL internal schema with per-recipient serial
 Internal authorization boundary: fixed SECURITY DEFINER wrappers with dedicated non-login owner, operator-administered grants bound to role identity, scoped runtime capabilities, no raw table grants to callers. Future verified Identity adapter must derive scopes, not trust request fields. See ACCESS.md.
 
 Application adapter: capability-specific NpgsqlDataSource supplied by trusted host configuration; fixed parameterized notify_access calls only. No shared principal across untrusted callers or direct underlying SQL. See ADAPTER.md for error, cancellation and credential boundaries.
+
+Trusted storage host connection admission: explicit endpoint, operator-injected credentials and CA, VerifyFull TLS, required SCRAM channel binding, bounded capability-specific pool, actual login and role checks. This is a point-in-time database identity admission check, not application authentication or complete privilege audit. Existing scoped database authorization remains authoritative per operation. See ADAPTER.md.
