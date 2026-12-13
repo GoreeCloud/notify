@@ -1,0 +1,9 @@
+# Roadmap
+
+- P0: audit pinned engine, dependency licensing, code and supply chain; first offline slice (this branch).
+- P0: qualify minimal Notifo event/persistence/scheduler components; PostgreSQL preferred pending review; safe schema migration and transactional outbox; synthetic crash/restart and duplicate tests.
+- P0: define versioned authenticated API and publisher/recipient isolation; test authorization negatives, consent and replay; no live service until qualified.
+- P1: original Android/Kotlin, Linux/Qt and web clients; native background behavior and physical tests. iOS, Windows and macOS follow.
+- P1: provider adapters, delivery receipts, escalation, preferences, automation, operational monitoring and recovery. Review Apprise provider-specific need.
+- P1: integrate MIPS and applicable AI; verify actual contracts and negative controls.
+- P2: Pulse, Studio, Guardian, Replay, Focus, Actions, Digest, Bridge, Timeline, Intelligence. Candidate qualification and controlled migration only after applicable checks.

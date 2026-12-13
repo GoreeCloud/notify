@@ -1,0 +1,3 @@
+# Security
+
+Development-only offline library/CLI. No network listener, provider credentials or live delivery. Do not expose pure policy inputs as authentication or authorization. No secret or owner endpoint defaults. Reject invalid topics and enum/delay inputs; deny missing authorization/consent, unknown conditional receipt state and unsafe scope. Future gates: dependency/SBOM and vulnerability audit, tenant isolation, SSRF controls for webhooks and attachments, safe templates, encrypted secrets, replay/idempotency, abuse/rate limits and scoped audit, redaction and recovery. Report vulnerabilities privately through a verified maintainer channel; never post sensitive details publicly.
