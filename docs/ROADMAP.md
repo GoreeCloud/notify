@@ -7,3 +7,5 @@
 - P1: provider adapters, delivery receipts, escalation, preferences, automation, operational monitoring and recovery. Review Apprise provider-specific need.
 - P1: integrate MIPS and applicable AI; verify actual contracts and negative controls.
 - P2: Pulse, Studio, Guardian, Replay, Focus, Actions, Digest, Bridge, Timeline, Intelligence. Candidate qualification and controlled migration only after applicable checks.
+
+P0 progress: durable internal SQL foundation implemented and locally qualified. Next: least-privilege service/worker role separation, parameterized .NET PostgreSQL adapter with audited pinned dependencies, verified identity/consent API boundary, retention and provider-specific idempotency. Full upstream event/provider qualification remains open.
