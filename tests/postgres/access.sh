@@ -100,3 +100,4 @@ psql -c "UPDATE notify_access.publish_grant SET active=true WHERE tenant='$tenan
 deny fixture_publisher "PERFORM * FROM $pub"
 echo 'PASS recreated role cannot inherit obsolete grant'
 echo 'POSTGRES_ACCESS_FIXTURE_PASSED'
+. tests/postgres/delivery-consent.sh

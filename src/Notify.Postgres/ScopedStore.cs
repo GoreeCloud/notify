@@ -9,6 +9,11 @@ namespace GoreeCloud.Notify.Postgres;
 public sealed record Publication(Guid EventId, long Sequence, bool Created);
 public sealed record NotificationEvent(Guid EventId, long Sequence, string Topic, JsonElement Payload, DateTime CreatedUtc);
 public sealed record DeliveryLease(Guid Recipient, Guid EventId, long Generation, int Attempts);
+public sealed record PreparedDelivery(string Topic, JsonElement Payload, DateTime CreatedUtc)
+{
+    // Avoid accidentally logging notification content via record interpolation.
+    public override string ToString() => "PreparedDelivery { content redacted }";
+}
 public enum StoreFailure { Denied, Invalid, Conflict, Unavailable, Unexpected }
 
 /// <summary>Public-safe error category. Never retains SQL, payload, connection string or server error detail.</summary>
@@ -135,6 +140,39 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
             await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             return await reader.ReadAsync(ct).ConfigureAwait(false)
                 ? new DeliveryLease(reader.GetGuid(0), reader.GetGuid(1), reader.GetInt64(2), reader.GetInt32(3)) : null;
+        }, ct);
+    }
+
+    /// <summary>Delivery-specific claim: missing or disabled consent leaves the event pending.</summary>
+    public Task<DeliveryLease?> ClaimDeliveryAsync(Guid tenant, int seconds, CancellationToken ct = default)
+    {
+        Require(tenant != Guid.Empty && seconds is >= 5 and <= 300);
+        return Execute<DeliveryLease?>(async () =>
+        {
+            await using var cmd = Command("SELECT recipient,event_id,generation,attempts FROM notify_access.claim_delivery($1,$2)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Integer, seconds));
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            return await reader.ReadAsync(ct).ConfigureAwait(false)
+                ? new DeliveryLease(reader.GetGuid(0), reader.GetGuid(1), reader.GetInt64(2), reader.GetInt32(3)) : null;
+        }, ct);
+    }
+
+    /// <summary>Fetch content only for a live owned lease with current delivery consent.
+    /// Null means no authorized payload; never send when null. Consent cannot recall bytes
+    /// already handed off, and no external provider operation occurs in this method.</summary>
+    public Task<PreparedDelivery?> PrepareDeliveryAsync(Guid tenant, Guid recipient, Guid eventId,
+        long generation, CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        Require(eventId != Guid.Empty && generation > 0);
+        return Execute<PreparedDelivery?>(async () =>
+        {
+            await using var cmd = Command("SELECT topic,payload,created_at FROM notify_access.prepare_delivery($1,$2,$3,$4)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, eventId), (NpgsqlDbType.Bigint, generation));
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false)) return null;
+            using var json = JsonDocument.Parse(reader.GetString(1), PayloadOptions);
+            return new PreparedDelivery(reader.GetString(0), json.RootElement.Clone(), reader.GetDateTime(2));
         }, ct);
     }
 
