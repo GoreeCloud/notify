@@ -22,3 +22,5 @@ Fixture exercises publication, duplicates/conflicts, invalid input, rollback, re
 The separate migration 002-access.sql adds restricted capability groups and scoped wrappers (see ACCESS.md). The underlying functions remain private. The original fixture continues to test raw storage as the disposable owner; the access fixture exercises actual restricted sessions. No external API or production credentials are installed.
 
 Migration 003-invariants.sql requires payload container depth <=32 and no worker identity on a non-leased outbox row. It preserves event records and retry/generation metadata; incompatible old payloads block the transaction. The fixture verifies both migration refusal/rollback and valid-data upgrade. Apply only after qualified backup and migration review. See ADAPTER.md.
+
+Migration 004-delivery-consent.sql development candidate adds private explicit delivery-consent grants and restricted claim/preparation wrappers; no existing data is deleted or converted into consent. See DELIVERY.md for scope, legacy claim limitations and transactional revocation semantics. No live migration.
