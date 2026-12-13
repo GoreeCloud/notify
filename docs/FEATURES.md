@@ -13,3 +13,7 @@ Application data adapter: actual .NET 10/Npgsql parameterized access to scoped p
 Corrected payload and lease invariants: duplicate-property rejection at raw adapter boundary, 32-container maximum persisted/replayed depth, stale worker identity removed on terminal transitions. Transactional migration and legacy-data refusal verified. Adapter fixture 52 checks.
 
 Verified storage connection factory: explicit operator configuration, encrypted authenticated PostgreSQL connections, role admission, bounded pooling and sanitized failures. Isolated TLS/SCRAM fixture passed 23 checks plus 52 original adapter checks. No public HTTP listener or actual Identity integration.
+
+Development REST API candidate: v1 publication and cursor replay, bounded body and pagination, strict JSON and scoped authorization, sanitized responses and no-store. 31 isolated real HTTP checks alongside the 75 adapter/TLS checks. Production authentication and hosting not qualified.
+
+Development Identity consumer authorization: immutable explicit issuer/subject/operation mapping to admitted capability stores; ambiguous identities, cross-issuer subjects and shared login names refused. 27 resolver and 34 HTTP checks passed in disposable fixtures. Actual Identity token validation remains blocked.

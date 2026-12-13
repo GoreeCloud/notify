@@ -19,6 +19,15 @@ public sealed class ConnectionAdmissionException(ConnectionFailure failure)
 /// </summary>
 public static class SecureConnection
 {
+    public static async Task<AdmittedStorage> OpenAdmittedAsync(string host, int port, string database,
+        string username, string password, string rootCertificatePath, StorageCapability capability,
+        int maxPoolSize = 8, CancellationToken cancellationToken = default)
+    {
+        var source = await OpenAsync(host, port, database, username, password, rootCertificatePath,
+            capability, maxPoolSize, cancellationToken).ConfigureAwait(false);
+        return new AdmittedStorage(source, username, capability);
+    }
+
     private static bool SafeIdentifier(string? value) => value is { Length: > 0 and <= 63 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
 
@@ -102,4 +111,22 @@ public static class SecureConnection
             if (source is not null) await source.DisposeAsync().ConfigureAwait(false);
         }
     }
+}
+
+/// <summary>Opaque capability handle created only after the existing secure connection admission.
+/// The trusted host owns disposal; this is not an application identity or a revocation service.</summary>
+public sealed class AdmittedStorage : IAsyncDisposable
+{
+    private readonly NpgsqlDataSource source;
+    internal AdmittedStorage(NpgsqlDataSource source, string login, StorageCapability capability)
+    {
+        this.source = source;
+        Login = login;
+        Capability = capability;
+        Store = new ScopedStore(source);
+    }
+    public string Login { get; }
+    public StorageCapability Capability { get; }
+    public ScopedStore Store { get; }
+    public ValueTask DisposeAsync() => source.DisposeAsync();
 }

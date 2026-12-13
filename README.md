@@ -26,3 +26,5 @@ The [scoped database access foundation](docs/ACCESS.md) separates publisher, rec
 The [.NET PostgreSQL adapter](docs/ADAPTER.md) connects the internal scoped access functions with typed parameters, bounded inputs and sanitized failures. Run the isolated integration fixture with Docker: bash tests/postgres/run-adapter.sh. It uses exact locked NuGet dependencies only for the adapter, and no real notification service or credentials.
 
 The secure connection factory enforces explicit operator-owned database configuration, verified TLS, SCRAM channel binding and restricted role admission. See [adapter contract](docs/ADAPTER.md). The fixture's certificates and credentials are disposable test data, not deployment defaults.
+
+The [REST API v1 development module](docs/API.md) implements publication and scoped cursor replay using ASP.NET Core and the secure storage adapter. It has no production executable host or default authentication; actual Identity integration remains an activation gate.

@@ -20,7 +20,7 @@ import pathlib,sys
 password=pathlib.Path(sys.argv[1]).read_text()
 assert len(password)==64 and all(c in '0123456789abcdef' for c in password)
 print("SET password_encryption='scram-sha-256';")
-roles={'fixture_secure_publisher':'notify_publisher','fixture_secure_reader':'notify_recipient','fixture_secure_worker':'notify_worker','fixture_secure_mixed':'notify_publisher,notify_recipient','fixture_secure_elevated':'notify_publisher','fixture_secure_raw':'notify_publisher'}
+roles={'fixture_secure_publisher':'notify_publisher','fixture_secure_reader':'notify_recipient','fixture_secure_worker':'notify_worker','fixture_secure_mixed':'notify_publisher,notify_recipient','fixture_secure_elevated':'notify_publisher','fixture_secure_raw':'notify_publisher','fixture_secure_unmapped':'notify_publisher'}
 for role,groups in roles.items():
  print(f"CREATE ROLE {role} LOGIN PASSWORD '{password}' IN ROLE {groups}" + (' CREATEDB' if role=='fixture_secure_elevated' else '') + ';')
 print("GRANT USAGE ON SCHEMA notify TO fixture_secure_raw;")
@@ -49,3 +49,5 @@ mkdir -m 700 "$tls/client"
 cp "$tls/ca.crt" "$tls/wrong.crt" "$tls/password" "$tls/client/"
 chmod 600 "$tls/client/password"
 docker run --rm --network "container:$cid" --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 2 --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -v "$PWD:/src:ro" -v "$tls/client:/fixture-tls:ro" -w /src "$sdk" dotnet tests/Notify.Postgres.Tests/bin/Release/net10.0/Notify.Postgres.Tests.dll --secure-connection
+
+docker run --rm --network "container:$cid" --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 2 --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -v "$PWD:/src:ro" -v "$tls/client:/fixture-tls:ro" -w /src "$sdk" dotnet tests/Notify.Postgres.Tests/bin/Release/net10.0/Notify.Postgres.Tests.dll --http-api
