@@ -2,6 +2,8 @@ using System.Text.Json;
 using GoreeCloud.Notify.Postgres;
 using Npgsql;
 
+if (args is ["--secure-connection"]) { await ConnectionFixture.RunAsync(); return; }
+
 const string TenantText = "00000000-0000-0000-0000-000000000100";
 var tenant = Guid.Parse(TenantText);
 var recipient = Guid.Parse("00000000-0000-0000-0000-000000000101");
