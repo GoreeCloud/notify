@@ -11,3 +11,5 @@
 P0 progress: durable internal SQL foundation implemented and locally qualified. Next: least-privilege service/worker role separation, parameterized .NET PostgreSQL adapter with audited pinned dependencies, verified identity/consent API boundary, retention and provider-specific idempotency. Full upstream event/provider qualification remains open.
 
 P0 database access increment: scoped publisher/recipient/worker wrappers and revocation fixtures. Next: reviewed parameterized .NET PostgreSQL driver, verified Identity authentication and server-derived grant provisioning, bounded API and consent/receipt checks before provider I/O. No service or live integration yet.
+
+P0 .NET PostgreSQL adapter implemented and locally verified. Remaining P0: verified Identity token/session contract, trusted capability-specific pool/provisioning and endpoint configuration, versioned bounded authenticated HTTP API, delivery-time consent and worker payload retrieval. Full Notifo provider extraction and real MIPS qualification remain open.

@@ -7,3 +7,5 @@ Security boundary: canonical topic matching is not authorization. Derive authori
 Storage increment: original PostgreSQL internal schema with per-recipient serialized publication, atomic outbox, bounded replay and generation-fenced leases; details and limitations in PERSISTENCE.md. No direct client grants or external API.
 
 Internal authorization boundary: fixed SECURITY DEFINER wrappers with dedicated non-login owner, operator-administered grants bound to role identity, scoped runtime capabilities, no raw table grants to callers. Future verified Identity adapter must derive scopes, not trust request fields. See ACCESS.md.
+
+Application adapter: capability-specific NpgsqlDataSource supplied by trusted host configuration; fixed parameterized notify_access calls only. No shared principal across untrusted callers or direct underlying SQL. See ADAPTER.md for error, cancellation and credential boundaries.

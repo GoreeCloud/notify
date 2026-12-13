@@ -10,3 +10,6 @@ Original PostgreSQL schema and internal functions: atomic event/outbox creation,
 
 ## Development increment — scoped database access
 Separate publisher, recipient and worker capabilities with session-derived identity, explicit grants and publication consent, revocation serialization, and worker-owned lease completion. Restricted-role negative tests and concurrent revocation fixture extend the original PostgreSQL tests. Original Notifo manifest unchanged. No live role changes, real authentication or delivery.
+
+## Development increment — .NET PostgreSQL adapter
+Original parameterized Npgsql adapter for scoped publication, replay and worker operations; sanitized error categories, input bounds, cancellation and pooled-session revocation. Exact package locks and dedicated verification job. Local integration fixture passed 39 checks and warning-free compilation. No public API, real Identity or production delivery.

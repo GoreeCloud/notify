@@ -22,3 +22,5 @@ Run the isolated PostgreSQL fixture with Docker using `bash tests/postgres/run.s
 MIT for original source; imported files retain upstream MIT notices. See licenses/Notifo-MIT.txt and docs/IMPORTS.md.
 
 The [scoped database access foundation](docs/ACCESS.md) separates publisher, recipient and worker capabilities using explicit grants bound to authenticated PostgreSQL sessions. This is an internal database contract, not a public authentication API or a live service.
+
+The [.NET PostgreSQL adapter](docs/ADAPTER.md) connects the internal scoped access functions with typed parameters, bounded inputs and sanitized failures. Run the isolated integration fixture with Docker: bash tests/postgres/run-adapter.sh. It uses exact locked NuGet dependencies only for the adapter, and no real notification service or credentials.
