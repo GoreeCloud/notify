@@ -9,3 +9,5 @@
 - P2: Pulse, Studio, Guardian, Replay, Focus, Actions, Digest, Bridge, Timeline, Intelligence. Candidate qualification and controlled migration only after applicable checks.
 
 P0 progress: durable internal SQL foundation implemented and locally qualified. Next: least-privilege service/worker role separation, parameterized .NET PostgreSQL adapter with audited pinned dependencies, verified identity/consent API boundary, retention and provider-specific idempotency. Full upstream event/provider qualification remains open.
+
+P0 database access increment: scoped publisher/recipient/worker wrappers and revocation fixtures. Next: reviewed parameterized .NET PostgreSQL driver, verified Identity authentication and server-derived grant provisioning, bounded API and consent/receipt checks before provider I/O. No service or live integration yet.

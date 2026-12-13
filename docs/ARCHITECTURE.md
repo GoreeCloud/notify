@@ -5,3 +5,5 @@ Original clients/CLI -> versioned GoreeCloud API -> authorization and orchestrat
 Security boundary: canonical topic matching is not authorization. Derive authorization and consent from verified authoritative context. Lowercase ASCII and segment limits are a deliberate GoreeCloud API constraint; use explicit scoped grants, never raw prefix authorization. Sticky deny and quiet-hours hold are independent of provider state. Unknown receipt state cannot satisfy a conditional send. Caller inputs are synthetic in the library preview; external requests must not set trust decisions. No production integration implied.
 
 Storage increment: original PostgreSQL internal schema with per-recipient serialized publication, atomic outbox, bounded replay and generation-fenced leases; details and limitations in PERSISTENCE.md. No direct client grants or external API.
+
+Internal authorization boundary: fixed SECURITY DEFINER wrappers with dedicated non-login owner, operator-administered grants bound to role identity, scoped runtime capabilities, no raw table grants to callers. Future verified Identity adapter must derive scopes, not trust request fields. See ACCESS.md.
