@@ -25,6 +25,26 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
 {
     private readonly NpgsqlDataSource source = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
     private static readonly UTF8Encoding Utf8 = new(false, true);
+    private const int MaxPayloadDepth = 32;
+    private static readonly JsonDocumentOptions PayloadOptions = new()
+    {
+        MaxDepth = MaxPayloadDepth, AllowDuplicateProperties = false
+    };
+
+    private static string ValidatePayload(JsonElement payload)
+    {
+        try
+        {
+            Require(payload.ValueKind == JsonValueKind.Object);
+            string json = payload.GetRawText();
+            Require(json.Length <= 16384 && ByteCount(json) <= 16384 && !json.Contains('\0'));
+            // Reject duplicate decoded property names before PostgreSQL JSONB silently normalizes them.
+            using var parsed = JsonDocument.Parse(json, PayloadOptions);
+            return json;
+        }
+        catch (JsonException) { throw new StoreException(StoreFailure.Invalid); }
+        catch (ObjectDisposedException) { throw new StoreException(StoreFailure.Invalid); }
+    }
 
     private static void Require(bool condition)
     {
@@ -66,6 +86,7 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
         }
         catch (NpgsqlException) { ct.ThrowIfCancellationRequested(); throw new StoreException(StoreFailure.Unavailable); }
         catch (TimeoutException) { ct.ThrowIfCancellationRequested(); throw new StoreException(StoreFailure.Unavailable); }
+        catch (JsonException) { throw new StoreException(StoreFailure.Unexpected); }
     }
 
     public Task<Publication> PublishAsync(Guid tenant, Guid recipient, string key, string topic, JsonElement payload, CancellationToken ct = default)
@@ -73,9 +94,7 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
         CheckScope(tenant, recipient);
         Require(key is { Length: > 0 and <= 128 } && !key.Contains('\0') && ByteCount(key) <= 128);
         Require(Routing.IsValid(topic));
-        Require(payload.ValueKind == JsonValueKind.Object);
-        string json = payload.GetRawText();
-        Require(json.Length <= 16384 && ByteCount(json) <= 16384 && !json.Contains('\0'));
+        string json = ValidatePayload(payload);
         return Execute(async () =>
         {
             await using var cmd = Command("SELECT event_id,seq,created FROM notify_access.publish($1,$2,$3,$4,$5)",
@@ -99,7 +118,7 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
             var events = new List<NotificationEvent>(limit);
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
             {
-                using var json = JsonDocument.Parse(reader.GetString(3));
+                using var json = JsonDocument.Parse(reader.GetString(3), PayloadOptions);
                 events.Add(new(reader.GetGuid(0), reader.GetInt64(1), reader.GetString(2), json.RootElement.Clone(), reader.GetDateTime(4)));
             }
             return events;

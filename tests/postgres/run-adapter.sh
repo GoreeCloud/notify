@@ -33,5 +33,6 @@ done
 psql() { docker exec -i "$cid" psql -X -v ON_ERROR_STOP=1 -U postgres -d notify_fixture "$@"; }
 psql < storage/postgres/001-foundation.sql
 psql < storage/postgres/002-access.sql
+psql < storage/postgres/003-invariants.sql
 psql < tests/postgres/access-setup.sql
 docker run --rm --network "container:$cid" --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 2 --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -v "$PWD:/src:ro" -w /src "$sdk" dotnet tests/Notify.Postgres.Tests/bin/Release/net10.0/Notify.Postgres.Tests.dll

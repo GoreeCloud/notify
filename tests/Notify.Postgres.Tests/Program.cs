@@ -125,4 +125,57 @@ await using (var transaction = await hold.BeginTransactionAsync())
 Check((await reader.ReplayAsync(tenant, recipient, 0, 100)).Count == 1, "cancelled write not committed");
 var afterCancel = await publisher.PublishAsync(tenant, recipient, "after-cancel", topic, body.RootElement);
 Check(afterCancel.Sequence == 2 && afterCancel.Created, "pooled connection reusable after cancellation");
+// Regression probes: each runs independently so the baseline exposes all defects.
+int defects = 0;
+async Task Regression(Func<Task> action, string label)
+{
+    try { await action(); Check(true, label); }
+    catch (Exception e) { Console.WriteLine("REGRESSION FAIL " + label + ": " + e.GetType().Name); defects++; }
+}
+await Regression(async () =>
+{
+    using var ambiguous = JsonDocument.Parse("""{"nested":{"name":1,"\u006eame":2}}""");
+    await Reject(() => publisher.PublishAsync(tenant, recipient, "ambiguous", topic, ambiguous.RootElement), StoreFailure.Invalid, "duplicate decoded JSON property");
+}, "ambiguous JSON rejected");
+await Regression(async () =>
+{
+    using var deep = JsonDocument.Parse("{\"value\":" + new string('[', 65) + "0" + new string(']', 65) + "}", new JsonDocumentOptions { MaxDepth = 128 });
+    await Reject(() => publisher.PublishAsync(tenant, recipient, "deep", topic, deep.RootElement), StoreFailure.Invalid, "deep JSON");
+}, "deep JSON rejected");
+await Regression(async () =>
+{
+    // Separate tenant scope; owner fixture simulates an exhausted leased job.
+    var rt = Guid.Parse("00000000-0000-0000-0000-000000000777");
+    await Admin("INSERT INTO notify_access.worker_grant(role_oid,role_name,tenant,active) SELECT oid,rolname,'00000000-0000-0000-0000-000000000777',true FROM pg_roles WHERE rolname='fixture_worker_a'");
+    await Admin("SELECT * FROM notify.publish('00000000-0000-0000-0000-000000000777','00000000-0000-0000-0000-000000000101','00000000-0000-0000-0000-000000000102','reap-test','alerts/security','{}')");
+    var expired = await worker.ClaimAsync(rt, 30) ?? throw new Exception("missing lease");
+    await Admin("UPDATE notify.outbox SET attempts=5,lease_until=clock_timestamp()-interval '1 second' WHERE tenant='00000000-0000-0000-0000-000000000777'");
+    Check(await worker.ReapAsync(rt, 1) == 1, "reap exhausted owned lease");
+    await using var query = owner.CreateCommand("SELECT state='dead' AND lease_actor IS NULL AND lease_actor_name IS NULL FROM notify.outbox WHERE tenant='00000000-0000-0000-0000-000000000777'");
+    if (await query.ExecuteScalarAsync() is not true) throw new Exception("stale ownership");
+}, "dead lease ownership cleared");
+// Verify exact boundary and database enforcement even if a caller bypasses the adapter.
+using var boundary = JsonDocument.Parse("{\"value\":" + new string('[',31) + "0" + new string(']',31) + "}");
+var bounded = await publisher.PublishAsync(tenant, recipient, "depth-boundary", topic, boundary.RootElement);
+Check(bounded.Sequence == 3 && bounded.Created, "depth 32 accepted with no sequence gaps");
+Check((await reader.ReplayAsync(tenant, recipient, 2, 1))[0].EventId == bounded.EventId, "depth boundary replayable");
+await Regression(async () =>
+{
+    using var tooDeep = JsonDocument.Parse("{\"value\":" + new string('[',32) + "0" + new string(']',32) + "}");
+    await Reject(() => publisher.PublishAsync(tenant, recipient, "depth-33", topic, tooDeep.RootElement), StoreFailure.Invalid, "depth 33 rejected");
+    await using var raw = pubSource.CreateCommand("SELECT * FROM notify_access.publish($1,$2,$3,$4,$5)");
+    raw.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid, Value = tenant });
+    raw.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid, Value = recipient });
+    raw.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text, Value = "direct-deep" });
+    raw.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text, Value = topic });
+    raw.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Jsonb, Value = tooDeep.RootElement.GetRawText() });
+    try { await raw.ExecuteNonQueryAsync(); throw new Exception("direct depth bypass"); }
+    catch (PostgresException ex) when (ex.SqlState == "23514") { Check(true, "database depth constraint"); }
+}, "direct database cannot bypass depth limit");
+Check((await reader.ReplayAsync(tenant, recipient, 0, 100)).Count == 3, "rejected payloads did not persist");
+var disposable = JsonDocument.Parse("{}");
+var disposedPayload = disposable.RootElement;
+disposable.Dispose();
+await Reject(() => publisher.PublishAsync(tenant, recipient, "disposed", topic, disposedPayload), StoreFailure.Invalid, "disposed payload sanitized");
+if (defects > 0) throw new Exception($"REGRESSION_FAILURES={defects}");
 Console.WriteLine($"ADAPTER_FIXTURE_PASSED {count} checks");

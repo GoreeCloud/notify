@@ -13,3 +13,6 @@ Separate publisher, recipient and worker capabilities with session-derived ident
 
 ## Development increment — .NET PostgreSQL adapter
 Original parameterized Npgsql adapter for scoped publication, replay and worker operations; sanitized error categories, input bounds, cancellation and pooled-session revocation. Exact package locks and dedicated verification job. Local integration fixture passed 39 checks and warning-free compilation. No public API, real Identity or production delivery.
+
+## Development correction — payload and lease invariants
+Three baseline defects reproduced in disposable fixture: ambiguous duplicate JSON properties admitted, excessive nesting admitted, stale worker metadata after exhausted lease reaping. Fixed application validation/replay, database depth and actor invariants, migration refusal/rollback and terminal cleanup. Adapter fixture now passes 52 checks; prior persistence, security, concurrency and crash recovery suite plus legacy upgrade tests passed locally. No dependency change or production mutation.

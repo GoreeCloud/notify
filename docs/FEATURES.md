@@ -9,3 +9,5 @@ Database foundation: internal PostgreSQL event persistence, atomic outbox, scope
 Database access increment: explicit authenticated-session publisher, recipient and worker capability separation; scope/consent checks, grant-row lock serialization and worker ownership fencing. See ACCESS.md. No external API or real Identity integration.
 
 Application data adapter: actual .NET 10/Npgsql parameterized access to scoped publication, replay and worker wrappers; bounded inputs, safe error categories and cancellation. 39 isolated database integration assertions passed locally. See ADAPTER.md.
+
+Corrected payload and lease invariants: duplicate-property rejection at raw adapter boundary, 32-container maximum persisted/replayed depth, stale worker identity removed on terminal transitions. Transactional migration and legacy-data refusal verified. Adapter fixture 52 checks.
