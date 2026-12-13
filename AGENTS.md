@@ -15,3 +15,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 - Storage host configuration uses SecureConnection with explicit operator-owned endpoint, CA and scoped login; do not use test-only trust settings outside the disposable fixture. Never log connection strings or secret material. The adapter fixture includes TLS/SCRAM qualification and point-in-time role admission checks.
 
 - Review docs/API.md for the REST endpoint module. Run bash tests/postgres/run-adapter.sh (includes real isolated HTTP checks). Never promote the disposable fixture authentication handler, accept caller-controlled identity/scope, or ship an implicit issuer or endpoint. Production activation requires qualified Identity and trusted host configuration.
+
+- The REST draft's IssuerStreamAuthorizer requires verified raw issuer/subject claims from the qualified host scheme and explicit grants with distinct AdmittedStorage handles. Never use the test bearer handler outside the fixture; validate token purpose and all cryptographic claims in a maintained library before resolving grants.

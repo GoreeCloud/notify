@@ -22,3 +22,6 @@ SecureConnection factory requires explicit configuration and verified TLS/SCRAM 
 
 ## Development candidate — versioned REST API
 Original ASP.NET Core endpoint module for authorized publication and paginated replay; mandatory host policy, trusted stream mapping, bounded strict JSON, idempotency and safe errors. 31 isolated HTTP checks passed locally in addition to 52 adapter and 23 TLS checks. No production host or authentication configured.
+
+### REST candidate — issuer/subject resolver
+Explicit immutable issuer and subject authorization snapshot, admitted capability handles, rejection of shared login names and ambiguous claims. 27 resolver + 34 HTTP + 52 adapter + 23 TLS checks passed locally. No real Identity token validation, host or deployment.

@@ -13,3 +13,5 @@ Application adapter: capability-specific NpgsqlDataSource supplied by trusted ho
 Trusted storage host connection admission: explicit endpoint, operator-injected credentials and CA, VerifyFull TLS, required SCRAM channel binding, bounded capability-specific pool, actual login and role checks. This is a point-in-time database identity admission check, not application authentication or complete privilege audit. Existing scoped database authorization remains authoritative per operation. See ADAPTER.md.
 
 REST API v1 candidate: ASP.NET Core endpoint library, mandatory named host access-token policy plus authenticated principal, trusted operation-specific stream resolver, scoped storage adapter. No deployment host, production token validation, or resolver implementation supplied. See API.md.
+
+The API's trusted authorization resolver binds exact raw issuer and subject plus operation to an immutable grant snapshot with distinct admitted database login names. It does not validate tokens or manage live grants. See API.md.

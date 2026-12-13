@@ -19,6 +19,7 @@ using Microsoft.Extensions.Options;
 internal static class HttpFixture
 {
     internal const string Scheme = "DisposableFixture";
+    internal const string Issuer = "https://identity.example.invalid/realms/fixture";
     internal static readonly Guid Tenant = Guid.Parse("00000000-0000-0000-0000-000000000400");
     internal static readonly Guid Recipient = Guid.Parse("00000000-0000-0000-0000-000000000401");
     private static string Token() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -27,23 +28,35 @@ internal static class HttpFixture
     {
         string password = File.ReadAllText("/fixture-tls/password");
         const string ca = "/fixture-tls/ca.crt";
-        await using var pub = await SecureConnection.OpenAsync("localhost", 5432, "notify_fixture",
+        await using var pub = await SecureConnection.OpenAdmittedAsync("localhost", 5432, "notify_fixture",
             "fixture_secure_publisher", password, ca, StorageCapability.Publisher, 2);
-        await using var read = await SecureConnection.OpenAsync("localhost", 5432, "notify_fixture",
+        await using var read = await SecureConnection.OpenAdmittedAsync("localhost", 5432, "notify_fixture",
             "fixture_secure_reader", password, ca, StorageCapability.Recipient, 2);
-        var pubStore = new ScopedStore(pub);
-        var readStore = new ScopedStore(read);
+        await using var unmapped = await SecureConnection.OpenAdmittedAsync("localhost", 5432, "notify_fixture",
+            "fixture_secure_unmapped", password, ca, StorageCapability.Publisher, 2);
+        var entries = new List<StreamGrant>
+        {
+            new("publisher", StreamOperation.Publish, Tenant, Recipient, pub),
+            new("recipient", StreamOperation.Replay, Tenant, Recipient, read),
+            new("wrong-scope", StreamOperation.Publish, Guid.Parse("00000000-0000-0000-0000-000000000999"), Recipient, unmapped)
+        };
+        var authorizer = new IssuerStreamAuthorizer(Issuer, Scheme, entries);
+        await ResolverFixture.RunAsync(authorizer, entries, pub, read);
+        entries.Clear(); // immutable snapshot must continue to authorize only original grants.
+
         string pubToken = Token(), readToken = Token(), unknownToken = Token(), wrongScopeToken = Token();
+        string foreignToken = Token(), duplicateToken = Token(), emailToken = Token();
         var tokens = new Dictionary<string, string>
         {
             [pubToken] = "publisher", [readToken] = "recipient", [unknownToken] = "unknown",
-            [wrongScopeToken] = "wrong-scope"
+            [wrongScopeToken] = "wrong-scope", [foreignToken] = "foreign-issuer",
+            [duplicateToken] = "duplicate-subject", [emailToken] = "email-only"
         };
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(k => { k.Listen(IPAddress.Loopback, 0); k.AddServerHeader = false; });
         builder.Services.AddSingleton(new FixtureTokens(tokens));
-        builder.Services.AddSingleton<IStreamAuthorizer>(new FixtureAuthorizer(pubStore, readStore));
+        builder.Services.AddSingleton<IStreamAuthorizer>(authorizer);
         builder.Services.AddAuthentication(Scheme).AddScheme<AuthenticationSchemeOptions, FixtureAuth>(Scheme, _ => { });
         builder.Services.AddAuthorization(o => o.AddPolicy(NotifyEndpoints.Policy,
             p => p.AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser()));
@@ -95,6 +108,9 @@ internal static class HttpFixture
             await Expect(HttpStatusCode.Forbidden, HttpMethod.Get, path, pubToken, null, "publisher cannot replay");
             await Expect(HttpStatusCode.Forbidden, HttpMethod.Get, path, unknownToken, null, "unmapped replay denied", spoof: true);
             await Expect(HttpStatusCode.Forbidden, HttpMethod.Post, path, wrongScopeToken, body, "DB denies mismatched trusted scope");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Post, path, foreignToken, body, "same subject from foreign issuer denied");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Post, path, duplicateToken, body, "duplicate subject claims denied");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Post, path, emailToken, body, "email cannot stand in for subject");
             await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, path, pubToken, body, "missing key", key: null);
             await Expect(HttpStatusCode.UnsupportedMediaType, HttpMethod.Post, path, pubToken, body, "wrong media type", type: "text/plain");
             await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, path, pubToken, "{", "malformed JSON");
@@ -164,23 +180,12 @@ internal sealed class FixtureAuth(IOptionsMonitor<AuthenticationSchemeOptions> o
             !AuthenticationHeaderValue.TryParse(value[0], out var header) || header.Scheme != "Bearer" ||
             header.Parameter is null || !tokens.Tokens.TryGetValue(header.Parameter, out var subject))
             return Task.FromResult(AuthenticateResult.Fail("fixture unauthorized"));
-        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, subject)], HttpFixture.Scheme));
+        var claims = new List<Claim> { new("iss", subject == "foreign-issuer"
+            ? "https://foreign.example.invalid/realms/fixture" : HttpFixture.Issuer) };
+        if (subject == "email-only") claims.Add(new Claim(ClaimTypes.Email, "publisher"));
+        else if (subject == "duplicate-subject") { claims.Add(new("sub", "publisher")); claims.Add(new("sub", "publisher")); }
+        else claims.Add(new("sub", subject == "foreign-issuer" ? "publisher" : subject));
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, HttpFixture.Scheme));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, HttpFixture.Scheme)));
-    }
-}
-internal sealed class FixtureAuthorizer(ScopedStore publisher, ScopedStore reader) : IStreamAuthorizer
-{
-    public ValueTask<StreamBinding?> AuthorizeAsync(ClaimsPrincipal principal, StreamOperation operation, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        var subject = principal.FindFirstValue(ClaimTypes.NameIdentifier);
-        StreamBinding? binding = (subject, operation) switch
-        {
-            ("publisher", StreamOperation.Publish) => new(HttpFixture.Tenant, HttpFixture.Recipient, publisher),
-            ("recipient", StreamOperation.Replay) => new(HttpFixture.Tenant, HttpFixture.Recipient, reader),
-            ("wrong-scope", StreamOperation.Publish) => new(Guid.Parse("00000000-0000-0000-0000-000000000999"), HttpFixture.Recipient, publisher),
-            _ => null
-        };
-        return ValueTask.FromResult(binding);
     }
 }
