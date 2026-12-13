@@ -1,5 +1,6 @@
 # Sourced by run.sh within the disposable fixture, after crash recovery.
 psql < storage/postgres/002-access.sql
+. tests/postgres/invariants-upgrade.sh
 psql < tests/postgres/access-setup.sql
 as_role() { docker exec -i "$cid" psql -X -v ON_ERROR_STOP=1 -U "$1" -d notify_fixture -Atc "$2"; }
 deny() {
