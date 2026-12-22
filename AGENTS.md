@@ -18,8 +18,10 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 
 - The REST draft's IssuerStreamAuthorizer requires verified raw issuer/subject claims from the qualified host scheme and explicit grants with distinct AdmittedStorage handles. Never use the test bearer handler outside the fixture; validate token purpose and all cryptographic claims in a maintained library before resolving grants.
 
-- Review docs/DELIVERY.md for consent-aware claim/preparation. Run both PostgreSQL fixtures. ClaimDeliveryAsync is the only claim path; do not reintroduce a claim that skips consent. Never treat publication consent or synthetic acknowledgement as provider delivery authorization. No provider I/O without current consent and a qualified worker/provider contract.
+- Review docs/DELIVERY.md for consent-aware claim/preparation. Run both PostgreSQL fixtures. ClaimDeliveryAsync, in both its forms, is the only claim path; do not reintroduce a claim that skips consent. Never treat publication consent or synthetic acknowledgement as provider delivery authorization. No provider I/O without current consent and a qualified worker/provider contract.
 
 - Review docs/CONSENT.md before changing consent. Keep consent per publisher and topic, never retroactive, and never granted to an unnamed publisher. Do not let inbox read access imply consent management.
+
+- Review docs/CONNECTED-DELIVERY.md before changing Notify.Delivery. Count an event as delivered only after a device confirms it. Release a lease only when nothing can have left. Pass DeviceHub.Connect only values from a verified identity.
 
 - Held-event expiry must never touch an event that current consent covers, and never delete inbox events. See docs/DELIVERY.md.

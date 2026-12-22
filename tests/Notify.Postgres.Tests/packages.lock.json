@@ -32,6 +32,12 @@
       "notify.core": {
         "type": "Project"
       },
+      "notify.delivery": {
+        "type": "Project",
+        "dependencies": {
+          "Notify.Postgres": "[1.0.0, )"
+        }
+      },
       "notify.postgres": {
         "type": "Project",
         "dependencies": {

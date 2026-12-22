@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Notify.Postgres/Notify.Postgres.csproj" />
     <ProjectReference Include="../../src/Notify.Api/Notify.Api.csproj" />
+    <ProjectReference Include="../../src/Notify.Delivery/Notify.Delivery.csproj" />
   </ItemGroup>
 </Project>

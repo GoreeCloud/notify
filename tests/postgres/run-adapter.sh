@@ -37,6 +37,7 @@ psql < storage/postgres/003-invariants.sql
 psql < storage/postgres/004-delivery-consent.sql
 psql < storage/postgres/005-retire-legacy-claim.sql
 psql < storage/postgres/006-recipient-consent.sql
+psql < storage/postgres/007-connected-delivery.sql
 psql < storage/postgres/008-held-expiry.sql
 psql < tests/postgres/access-setup.sql
 psql < tests/postgres/delivery-setup.sql
