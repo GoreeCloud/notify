@@ -6,12 +6,19 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
 
 namespace GoreeCloud.Notify.Api;
 
 public enum StreamOperation { Publish, Replay, ManageConsent, DeleteEvents, UseDevices }
-public sealed record StreamBinding(Guid Tenant, Guid Recipient, ScopedStore Store);
+public sealed record StreamBinding(Guid Tenant, Guid Recipient, ScopedStore Store)
+{
+    /// <summary>Released when the whole response has ended, including a stream.</summary>
+    internal IDisposable? Lease { get; init; }
+    /// <summary>Cancelled when the grant is removed or changed.</summary>
+    internal CancellationToken Ended { get; init; }
+}
 
 /// <summary>Trusted host boundary. Bind verified issuer/subject and operation to one scoped
 /// store and stream. Never derive this binding from request fields, unvalidated tokens,
@@ -62,11 +69,18 @@ public static class NotifyEndpoints
             context.Response.Headers.WWWAuthenticate = $"Bearer error=\"insufficient_scope\", scope=\"{NotifyPermissions.Required(operation).Scope}\"";
             return Error(403, "insufficient_scope");
         }
+        using var turn = (context.RequestServices.GetService<NotifyLimits>() ?? NotifyLimits.Default).Enter(context.User, operation);
+        if (turn.Refused != 0)
+        {
+            context.Response.Headers.RetryAfter = turn.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+            return Error(turn.Refused, turn.Refused == 429 ? "rate_limited" : "unavailable");
+        }
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         budget.CancelAfter(TimeSpan.FromSeconds(15));
         try
         {
             var binding = await authorizer.AuthorizeAsync(context.User, operation, budget.Token);
+            if (binding?.Lease is { } lease) context.Response.RegisterForDispose(lease);
             if (binding is null || binding.Tenant == Guid.Empty || binding.Recipient == Guid.Empty)
                 return Error(403, "forbidden");
             return await action(binding, budget.Token);

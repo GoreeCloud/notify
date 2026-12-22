@@ -31,6 +31,7 @@ If Identity cannot answer, the call is refused with 503. Signing keys are kept f
 | 401 `unauthorized` | No valid token. Get a new one. |
 | 403 `insufficient_scope` | The token lacks the permission, or belongs to the wrong kind of caller. |
 | 403 `forbidden` | The permission is there, but not a grant for this stream. |
+| 429 `rate_limited` | Too many calls. See [OPERATIONS.md](OPERATIONS.md). |
 | 503 `unavailable` | Identity did not answer. Wait and try again. |
 
 The log names the reason for a refusal. It never holds a token or a secret. `AddNotifyIdentity` also turns off ASP.NET Core's request log (`Microsoft.AspNetCore.Hosting.Diagnostics`), because it writes full addresses, and a client could wrongly put its token in one. A host or proxy with its own request log must leave out the query part.
@@ -46,7 +47,7 @@ The log names the reason for a refusal. It never holds a token or a secret. `Add
 - An open alert stream is checked when it opens. After a sign-out it can stay open until its token expires, which is at most five minutes.
 - Asking Identity for every call makes Notify depend on Identity being up.
 - Exchanged tokens from another service (Identity's "intermediary" callers) are refused.
-- Rate limits, secret rotation and the production host are not built.
+- Changing the `notify-api` secret needs a new verifier. The production host is not built. Limits are in [OPERATIONS.md](OPERATIONS.md).
 
 ## Tests
 

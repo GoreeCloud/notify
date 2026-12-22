@@ -51,3 +51,6 @@ An explicitly permitted worker can remove finished delivery records, old consent
 
 ## Development increment — access-token check and permissions
 Notify can now check GoreeCloud Identity access tokens, asks Identity about each one, and requires the approved permission and kind of caller for every operation. Identity being down refuses the call. No issuer, host, credential or deployment.
+
+## Development increment — limits and access changes
+Notify limits how often and how many at once each caller may call, also before it asks Identity, and answers 429 with a waiting time. Access can be added, removed or given a new credential without a restart: running calls finish and a removed person's alert stream ends at once. No new packages and no database change.

@@ -10,6 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="Notify.Postgres.Tests" />
+    <InternalsVisibleTo Include="Notify.Identity" />
     <ProjectReference Include="../Notify.Postgres/Notify.Postgres.csproj" />
     <ProjectReference Include="../Notify.Delivery/Notify.Delivery.csproj" />
   </ItemGroup>

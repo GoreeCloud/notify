@@ -4,13 +4,15 @@ using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Threading.RateLimiting;
+using GoreeCloud.Notify.Api;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace GoreeCloud.Notify.Identity;
 
 public enum CallerType { Person, Service }
-public enum AccessFailure { InvalidToken, InsufficientScope, Unavailable }
+public enum AccessFailure { InvalidToken, InsufficientScope, Unavailable, RateLimited }
 
 /// <summary>Reason is for the service's own log. It never contains token data.</summary>
 public sealed class AccessTokenException(AccessFailure failure, string reason) : Exception("Access token refused: " + reason)
@@ -34,6 +36,10 @@ public sealed class AccessTokenOptions
     public required IReadOnlyDictionary<string, CallerType> Callers { get; init; }
     /// <summary>Optional PEM file. When set, only these certificates are trusted for the issuer.</summary>
     public string? RootCertificatePath { get; init; }
+    /// <summary>How often Identity is asked about one person's or service's tokens. Above it, Notify refuses without asking.</summary>
+    public CallRate CallerChecks { get; init; } = new(400, 40);
+    /// <summary>Questions to Identity at the same time, for everyone together.</summary>
+    public int MaxConcurrentChecks { get; init; } = 64;
 
     internal string Audience { get; init; } = "notify-api";
     internal TimeSpan KeyCache { get; init; } = AccessTokenVerifier.MaxKeyCache;
@@ -64,6 +70,8 @@ public sealed class AccessTokenVerifier : IDisposable
     private readonly Uri keysAddress, introspectionAddress;
     private readonly TimeSpan keyCache, keyCooldown;
     private readonly TimeProvider clock;
+    private readonly PartitionedRateLimiter<string> callerChecks;
+    private readonly ConcurrencyLimiter checks;
     private readonly Lock gate = new();
     private KeySet? current;
     private Task<KeySet>? refresh;
@@ -75,6 +83,8 @@ public sealed class AccessTokenVerifier : IDisposable
     {
         (issuer, audience, this.callers, this.http, keysAddress, introspectionAddress) = (options.Issuer, options.Audience, callers, http, keys, introspection);
         (keyCache, keyCooldown, clock) = (options.KeyCache, options.KeyCooldown, options.Clock);
+        callerChecks = CallRate.PerKey<string>(_ => options.CallerChecks);
+        checks = new(new ConcurrencyLimiterOptions { PermitLimit = options.MaxConcurrentChecks, QueueLimit = 0 });
         // RFC 6749: both parts are form-encoded before they are joined.
         credential = new("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes(
             Uri.EscapeDataString(audience) + ":" + Uri.EscapeDataString(options.ApiSecret))));
@@ -89,6 +99,7 @@ public sealed class AccessTokenVerifier : IDisposable
         if (!ValidText(options.ApiSecret, 1024)) throw Unusable("secret");
         if (options.Callers is not { Count: >= 1 and <= 256 } || options.Callers.Any(c => !ValidText(c.Key, 256) || !Enum.IsDefined(c.Value))) throw Unusable("callers");
         if (options.KeyCache <= TimeSpan.Zero || options.KeyCache > MaxKeyCache || options.KeyCooldown <= TimeSpan.Zero || options.KeyCooldown > MaxKeyCooldown) throw Unusable("key cache");
+        if (options.CallerChecks is not { Valid: true } || options.MaxConcurrentChecks is < 1 or > 10_000) throw Unusable("limits");
         var callers = options.Callers.ToFrozenDictionary(StringComparer.Ordinal);
         var http = new HttpClient(options.Handler ?? Transport(options.RootCertificatePath)) { Timeout = Timeout, MaxResponseContentBufferSize = MaxAnswerBytes };
         try
@@ -107,6 +118,11 @@ public sealed class AccessTokenVerifier : IDisposable
     public async Task<AccessPrincipal> VerifyAsync(string? token, string? requiredScope = null, CancellationToken cancellationToken = default)
     {
         var principal = await VerifyOfflineAsync(token, requiredScope, cancellationToken).ConfigureAwait(false);
+        // Only a proven caller has a budget here, so nobody can use up someone else's.
+        using var budget = callerChecks.AttemptAcquire(principal.Subject);
+        if (!budget.IsAcquired) throw new AccessTokenException(AccessFailure.RateLimited, "caller_rate");
+        using var slot = checks.AttemptAcquire();
+        if (!slot.IsAcquired) throw Down("busy");
         using var request = new HttpRequestMessage(HttpMethod.Post, introspectionAddress)
         {
             Content = new FormUrlEncodedContent([new("token", token), new("token_type_hint", "access_token")])
@@ -288,5 +304,5 @@ public sealed class AccessTokenVerifier : IDisposable
     private static long? Number(JsonElement parent, string name) => parent.TryGetProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) && number is > 0 and < 253402300799 ? number : null;
 
-    public void Dispose() => http.Dispose();
+    public void Dispose() { http.Dispose(); callerChecks.Dispose(); checks.Dispose(); }
 }

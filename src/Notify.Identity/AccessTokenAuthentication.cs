@@ -71,6 +71,12 @@ internal sealed class AccessTokenHandler(IOptionsMonitor<AuthenticationSchemeOpt
             Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             return Response.WriteAsJsonAsync(new { error = "unavailable" });
         }
+        if (failure == AccessFailure.RateLimited)
+        {
+            Response.Headers.RetryAfter = "1";
+            Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            return Response.WriteAsJsonAsync(new { error = "rate_limited" });
+        }
         Response.Headers.WWWAuthenticate = failure is null ? "Bearer" : "Bearer error=\"invalid_token\"";
         Response.StatusCode = StatusCodes.Status401Unauthorized;
         return Response.WriteAsJsonAsync(new { error = "unauthorized" });

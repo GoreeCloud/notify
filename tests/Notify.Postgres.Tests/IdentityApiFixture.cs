@@ -38,7 +38,7 @@ internal static class IdentityApiFixture
         await using var remove = await Open("fixture_secure_deleter", StorageCapability.Recipient);
         const string Publisher = FakeIssuer.Service + "-subject", Owner = FakeIssuer.Person + "-subject";
         var issuer = new FakeIssuer();
-        using var verifier = await AccessTokenVerifier.ConnectAsync(issuer.Options());
+        using var verifier = await AccessTokenVerifier.ConnectAsync(issuer.Options(checks: new(60, 1)));
         var log = new Lines();
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -116,6 +116,17 @@ internal static class IdentityApiFixture
         await Expect(503, "unavailable", null, "outage at Identity refuses the call", HttpMethod.Get, Events, reader);
         issuer.Override = _ => null;
         await Expect(200, null, null, "works again after the outage", HttpMethod.Get, Events, reader);
+        int sent = 0;
+        for (; sent < 200; sent++)
+        {
+            using var again = new HttpRequestMessage(HttpMethod.Get, Consents);
+            again.Headers.Authorization = new AuthenticationHeaderValue("Bearer", reader);
+            using var answer = await client.SendAsync(again);
+            if (answer.StatusCode == HttpStatusCode.TooManyRequests) break;
+        }
+        int asked = issuer.Introspections;
+        await Expect(429, "rate_limited", null, $"runaway caller refused after {sent} more calls", HttpMethod.Get, Consents, reader);
+        if (sent >= 200 || issuer.Introspections != asked) throw new Exception("FAIL runaway caller");
         await app.StopAsync();
         if (!log.Written.Any(l => l.Text == "Access token refused: inactive")) throw new Exception("FAIL refusal reason not logged");
         var leaks = log.Written.Where(l => l.Text.Contains(issuer.Secret) || used.Append(reader).Any(t => t.Length > 20 && l.Text.Contains(t))).Select(l => l.Source).Distinct().ToArray();

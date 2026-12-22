@@ -15,7 +15,7 @@ Publication rejects query fields, duplicate JSON properties (including escaped e
 
 Sanitized errors: 400 invalid_request, 401 unauthorized (authentication policy may supply its own empty response), 403 forbidden, 409 idempotency_conflict, 413 body_too_large, 415 unsupported_media_type, 503 unavailable, 500 internal_error. The operation uses a linked request cancellation token and 15-second cooperative budget; disconnect or timeout after dispatch does not establish rollback. Retry only identical publication key and payload. No automatic retry. Host-wide rate limits, request header limits, connection caps, concurrency and denial-of-service qualification are still required.
 
-Token checks, permissions and the 403 `insufficient_scope` answer are described in [SIGN-IN.md](SIGN-IN.md). They replace the older statements below that no token validator exists. Consent endpoints are described in [CONSENT.md](CONSENT.md), deletion in [DELETION.md](DELETION.md) and device endpoints in [DEVICES.md](DEVICES.md).
+Token checks, permissions and the 403 `insufficient_scope` answer are described in [SIGN-IN.md](SIGN-IN.md). Call limits, the 429 `rate_limited` answer and changing grants while running are described in [OPERATIONS.md](OPERATIONS.md). Both replace the older statements below that these do not exist. Consent endpoints are described in [CONSENT.md](CONSENT.md), deletion in [DELETION.md](DELETION.md) and device endpoints in [DEVICES.md](DEVICES.md).
 
 ## Evidence and activation gate
 

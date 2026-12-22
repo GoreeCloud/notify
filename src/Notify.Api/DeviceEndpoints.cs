@@ -119,7 +119,7 @@ public static class DeviceEndpoints
         public async Task ExecuteAsync(HttpContext context)
         {
             var stopping = context.RequestServices.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default;
-            using var end = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping);
+            using var end = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping, binding.Ended);
             end.CancelAfter(lifetime);
             using var connection = hub.Connect(binding.Tenant, binding.Recipient, device);
             if (connection is null)
