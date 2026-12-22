@@ -26,3 +26,5 @@ The [scoped database access foundation](docs/ACCESS.md) separates publisher, rec
 The [.NET PostgreSQL adapter](docs/ADAPTER.md) connects the internal scoped access functions with typed parameters, bounded inputs and sanitized failures. Run the isolated integration fixture with Docker: bash tests/postgres/run-adapter.sh. It uses exact locked NuGet dependencies only for the adapter, and no real notification service or credentials.
 
 The secure connection factory enforces explicit operator-owned database configuration, verified TLS, SCRAM channel binding and restricted role admission. See [adapter contract](docs/ADAPTER.md). The fixture's certificates and credentials are disposable test data, not deployment defaults.
+
+The [consent-gated delivery foundation](docs/DELIVERY.md) adds opt-in worker claim and payload preparation to the durable outbox. This candidate has no external sender, device enrollment or consent-management API.

@@ -19,3 +19,8 @@ Three baseline defects reproduced in disposable fixture: ambiguous duplicate JSO
 
 ## Development increment — verified storage connection admission
 SecureConnection factory requires explicit configuration and verified TLS/SCRAM with channel binding; admits only the configured restricted capability login, with bounded pooling and sanitized errors. 23 isolated TLS checks and 52 existing adapter checks passed locally; dependency versions and Notifo import unchanged. No actual Identity integration, HTTP service, deployment or release.
+
+## Development candidate — consent-gated delivery
+Private explicit delivery consent, consent-aware fenced claim and current consent/lease recheck before payload release. Full PostgreSQL regression and real locking races passed; 16 new TLS delivery adapter checks alongside 52 adapter and 23 TLS checks. No provider I/O or live migration.
+
+Breaking correction in the same candidate: migration 005 and the adapter remove the older claim that ignored consent. Reproduced first: five old claims left an unconsented event permanently dead. Callers must use ClaimDeliveryAsync. No outbox rows change.

@@ -13,3 +13,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 - For database adapter changes, also review docs/ADAPTER.md and run bash tests/postgres/run-adapter.sh. Restore only the adapter's exact locked packages from the explicit source configuration; do not add network dependency to the offline core or CLI. Never log raw connection strings, provider errors, or parameters.
 
 - Storage host configuration uses SecureConnection with explicit operator-owned endpoint, CA and scoped login; do not use test-only trust settings outside the disposable fixture. Never log connection strings or secret material. The adapter fixture includes TLS/SCRAM qualification and point-in-time role admission checks.
+
+- Review docs/DELIVERY.md for consent-aware claim/preparation. Run both PostgreSQL fixtures. ClaimDeliveryAsync is the only claim path; do not reintroduce a claim that skips consent. Never treat publication consent or synthetic acknowledgement as provider delivery authorization. No provider I/O without current consent and a qualified worker/provider contract.
