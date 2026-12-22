@@ -25,3 +25,5 @@ Recipient consent management: list named publishers and grant or revoke delivery
 Held-event expiry: a worker can retire old undeliverable events in bounded batches while the inbox keeps them. Not scheduled yet, because no delivery worker exists. See DELIVERY.md.
 
 Recipient deletion: permanently delete own notifications and stop their pending delivery, through the database, adapter and REST module. No client screen or undo. See DELETION.md.
+
+Retention cleanup: count or remove finished delivery records, old consent history and deletion records after fixed periods. Inbox notifications are never removed. Not scheduled. See RETENTION.md.

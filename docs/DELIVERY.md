@@ -35,7 +35,7 @@ Measured on one development machine with PostgreSQL 16, one recipient and an idl
 
 008 changes no existing row, but rebuilding the state check briefly locks and scans the outbox. To reverse it, drop the function; the `expired` state must stay allowed while any row uses it.
 
-Dispatched, dead and expired outbox rows, inbox events and consent history still have no retention limit.
+Retention for finished outbox rows and consent history is described in [RETENTION.md](RETENTION.md). Inbox events are kept until the recipient deletes them.
 
 ### Current limits
 

@@ -175,6 +175,21 @@ await Regression(async () =>
     await Reject(() => worker.ExpireHeldAsync(rt, TimeSpan.MaxValue, 10), StoreFailure.Invalid, "expiry maximum age bound");
     await Reject(() => worker.ExpireHeldAsync(rt, TimeSpan.FromDays(1), 1001), StoreFailure.Invalid, "expiry batch bound");
 }, "held event expiry");
+await Regression(async () =>
+{
+    var rt = Guid.Parse("00000000-0000-0000-0000-000000000777");
+    await Reject(() => worker.CountDueRecordsAsync(rt), StoreFailure.Denied, "ordinary worker cannot count for cleanup");
+    await Reject(() => worker.RemoveDueRecordsAsync(rt, 10), StoreFailure.Denied, "ordinary worker cannot clean up");
+    await Admin("UPDATE notify_access.worker_grant SET purge=true WHERE role_name='fixture_worker_a' AND tenant='00000000-0000-0000-0000-000000000777'");
+    Check(await worker.CountDueRecordsAsync(rt) == new CleanupCounts(0, 0, 0, 0, 0), "fresh records are not due");
+    await Admin("UPDATE notify.outbox SET finished_at=clock_timestamp()-interval '91 days' WHERE tenant='00000000-0000-0000-0000-000000000777' AND finished_at IS NOT NULL");
+    Check(await worker.CountDueRecordsAsync(rt) == new CleanupCounts(0, 1, 1, 0, 0), "count-only mode reports due records");
+    Check(await worker.CountDueRecordsAsync(rt) == new CleanupCounts(0, 1, 1, 0, 0), "count-only mode removes nothing");
+    Check(await worker.RemoveDueRecordsAsync(rt, 10) == new CleanupCounts(0, 1, 1, 0, 0), "due records removed");
+    Check(await worker.RemoveDueRecordsAsync(rt, 10) == new CleanupCounts(0, 0, 0, 0, 0), "cleanup finishes");
+    await Reject(() => worker.RemoveDueRecordsAsync(rt, 0), StoreFailure.Invalid, "cleanup batch bound");
+    await Reject(() => publisher.RemoveDueRecordsAsync(rt, 10), StoreFailure.Denied, "publisher cannot clean up");
+}, "retention cleanup");
 // Verify exact boundary and database enforcement even if a caller bypasses the adapter.
 using var boundary = JsonDocument.Parse("{\"value\":" + new string('[',31) + "0" + new string(']',31) + "}");
 var bounded = await publisher.PublishAsync(tenant, recipient, "depth-boundary", topic, boundary.RootElement);
