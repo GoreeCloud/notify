@@ -145,7 +145,9 @@ class EndToEndTest {
         device.pressHome()
         device.sleep()
         shell("dumpsys battery unplug")
-        assertTrue(shell("dumpsys deviceidle force-idle").contains("Now forced in to"))
+        shell("dumpsys deviceidle enable all") // emulators ship with deep sleep turned off
+        waitFor("deep sleep") { shell("dumpsys deviceidle force-idle").takeIf { it.contains("Now forced in to") } }
+        assertEquals("IDLE", shell("dumpsys deviceidle get deep").trim())
         val asleep = publish("While asleep", "Doze is on")
         waitFor("notification during doze", 40) { notice(asleep) }
         shell("dumpsys deviceidle unforce")
