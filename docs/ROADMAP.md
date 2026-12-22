@@ -23,3 +23,5 @@ The explicit stream resolver is now implemented in the REST draft. Remaining act
 The sender for connected devices and its endpoints (registration, removal, stream, confirmation) are implemented and tested with synthetic clients. The Android client is in development and tested on emulators. Next: sign-in through Identity, a host, and tests on a physical phone. See CONNECTED-DELIVERY.md, DEVICES.md and ANDROID.md.
 
 Delivery consent and payload preparation candidate independently tested on protected main baseline (separate from REST draft). Next: reviewed provider engine extraction/qualification, channel/device subscriptions, retention for finished outbox rows and history, bounded delivery processor, provider idempotency and failure recovery, Identity activation. No external sender.
+
+The access-token check and the five approved permissions are implemented and tested with an in-memory issuer. Next: run the check against the real Identity engine, then an approved issuer and a host. See SIGN-IN.md.

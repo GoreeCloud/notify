@@ -88,7 +88,9 @@ class ReceiverService : Service() {
             state.needsPerson -> app.announcer.stopped(state)
             state != ReceiverState.Off -> app.announcer.update(state)
         }
-        if (state == ReceiverState.Connecting) stayAwake()
+        // Also between two connections. The server ends a connection with its access token, every few
+        // minutes, and a phone that fell asleep in that moment would come back much later.
+        if (state == ReceiverState.Connecting || state == ReceiverState.Waiting) stayAwake()
     }
 
     /** Long enough to connect or store an alert. Android releases it even if something hangs. */

@@ -297,6 +297,11 @@ internal sealed class FixtureAuth(IOptionsMonitor<AuthenticationSchemeOptions> o
         if (subject == "email-only") claims.Add(new Claim(ClaimTypes.Email, "publisher"));
         else if (subject == "duplicate-subject") { claims.Add(new("sub", "publisher")); claims.Add(new("sub", "publisher")); }
         else claims.Add(new("sub", subject == "foreign-issuer" ? "publisher" : subject));
+        // Always the right permission and caller type, so that each refusal here still comes from the
+        // authorizer or the database. IdentityApiFixture tests permissions and caller types.
+        bool publishing = HttpMethods.IsPost(Request.Method) && Request.Path == "/v1/notifications";
+        claims.Add(new(NotifyPermissions.CallerClaim, publishing ? NotifyPermissions.Service : NotifyPermissions.Person));
+        claims.Add(new(NotifyPermissions.ScopeClaim, string.Join(' ', Enum.GetValues<StreamOperation>().Select(o => NotifyPermissions.Required(o).Scope))));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, HttpFixture.Scheme));
         // Like a token validator that reports when the access token ends.
         var properties = new AuthenticationProperties();

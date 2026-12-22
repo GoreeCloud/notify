@@ -2,7 +2,7 @@
 
 A native Kotlin and Jetpack Compose app in `clients/android`. It receives alerts from the person's own Notify server, without an outside push service. It uses the [device endpoints](DEVICES.md).
 
-**Status: development.** A release build can't sign in, because GoreeCloud Identity isn't ready for apps (NOTIFY-004). Development builds accept a pasted test token for a test server. Nothing is published, and it hasn't been tested on a physical phone.
+**Status: development.** A release build can't sign in yet. The server can [check Identity tokens](SIGN-IN.md), but no issuer or app client is approved (NOTIFY-004). Development builds accept a pasted test token for a test server. Nothing is published, and it hasn't been tested on a physical phone.
 
 ## What it does
 
@@ -20,7 +20,7 @@ A foreground service keeps one connection open. Android shows a quiet permanent 
 2. It opens the stream. For each alert it stores it, shows a notification, then confirms it.
 3. When the connection ends it tries again, waiting 1 second after a normal end and up to 5 minutes after failures.
 
-It reconnects at once when the network changes. A check every 15 minutes replaces a connection that died while the phone slept. The service starts again after the phone restarts or the app is updated.
+It reconnects at once when the network changes. Identity tokens last five minutes at most, so the server will end each connection by then. The app renews the sign-in and connects again, which will use more battery than one long connection. That still has to be measured on a phone. A check every 15 minutes replaces a connection that died while the phone slept. The service starts again after the phone restarts or the app is updated.
 
 | Situation | What happens |
 | --- | --- |
