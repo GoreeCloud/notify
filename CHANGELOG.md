@@ -25,3 +25,8 @@ Original ASP.NET Core endpoint module for authorized publication and paginated r
 
 ### REST candidate — issuer/subject resolver
 Explicit immutable issuer and subject authorization snapshot, admitted capability handles, rejection of shared login names and ambiguous claims. 27 resolver + 34 HTTP + 52 adapter + 23 TLS checks passed locally. No real Identity token validation, host or deployment.
+
+## Development candidate — consent-gated delivery
+Private explicit delivery consent, consent-aware fenced claim and current consent/lease recheck before payload release. Full PostgreSQL regression and real locking races passed; 16 new TLS delivery adapter checks alongside 52 adapter and 23 TLS checks. No provider I/O or live migration.
+
+Breaking correction in the same candidate: migration 005 and the adapter remove the older claim that ignored consent. Reproduced first: five old claims left an unconsented event permanently dead. Callers must use ClaimDeliveryAsync. No outbox rows change.

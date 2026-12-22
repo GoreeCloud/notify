@@ -17,3 +17,5 @@ Verified storage connection factory: explicit operator configuration, encrypted 
 Development REST API candidate: v1 publication and cursor replay, bounded body and pagination, strict JSON and scoped authorization, sanitized responses and no-store. 31 isolated real HTTP checks alongside the 75 adapter/TLS checks. Production authentication and hosting not qualified.
 
 Development Identity consumer authorization: immutable explicit issuer/subject/operation mapping to admitted capability stores; ambiguous identities, cross-issuer subjects and shared login names refused. 27 resolver and 34 HTTP checks passed in disposable fixtures. Actual Identity token validation remains blocked.
+
+Development delivery consent foundation: deny-by-default exact tenant/recipient/publisher/topic consent and explicit start time, consent-eligible claim and live owned lease payload preparation, actual revocation and lock races, 16 additional TLS adapter assertions. No external provider delivery.

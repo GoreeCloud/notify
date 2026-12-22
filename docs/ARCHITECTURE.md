@@ -15,3 +15,5 @@ Trusted storage host connection admission: explicit endpoint, operator-injected 
 REST API v1 candidate: ASP.NET Core endpoint library, mandatory named host access-token policy plus authenticated principal, trusted operation-specific stream resolver, scoped storage adapter. No deployment host, production token validation, or resolver implementation supplied. See API.md.
 
 The API's trusted authorization resolver binds exact raw issuer and subject plus operation to an immutable grant snapshot with distinct admitted database login names. It does not validate tokens or manage live grants. See API.md.
+
+Delivery path candidate: private opt-in consent record -> consent-aware claim -> current consent and lease-owner recheck -> trusted worker payload. Provider I/O, channel/device consent and worker lifecycle remain gated. See DELIVERY.md.

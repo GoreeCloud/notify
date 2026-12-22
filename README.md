@@ -28,3 +28,5 @@ The [.NET PostgreSQL adapter](docs/ADAPTER.md) connects the internal scoped acce
 The secure connection factory enforces explicit operator-owned database configuration, verified TLS, SCRAM channel binding and restricted role admission. See [adapter contract](docs/ADAPTER.md). The fixture's certificates and credentials are disposable test data, not deployment defaults.
 
 The [REST API v1 development module](docs/API.md) implements publication and scoped cursor replay using ASP.NET Core and the secure storage adapter. It has no production executable host or default authentication; actual Identity integration remains an activation gate.
+
+The [consent-gated delivery foundation](docs/DELIVERY.md) adds opt-in worker claim and payload preparation to the durable outbox. This candidate has no external sender, device enrollment or consent-management API.

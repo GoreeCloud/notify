@@ -3,6 +3,7 @@ using GoreeCloud.Notify.Postgres;
 using Npgsql;
 
 if (args is ["--http-api"]) { await HttpFixture.RunAsync(); return; }
+if (args is ["--delivery-consent"]) { await DeliveryFixture.RunAsync(); return; }
 if (args is ["--secure-connection"]) { await ConnectionFixture.RunAsync(); return; }
 
 const string TenantText = "00000000-0000-0000-0000-000000000100";
@@ -75,12 +76,12 @@ Check(events.Count == 1 && events[0].EventId == first.EventId && events[0].Seque
     events[0].Payload.GetProperty("body").GetString() == body.RootElement.GetProperty("body").GetString() &&
     events[0].CreatedUtc.Kind == DateTimeKind.Utc, "scoped replay and JSON lifetime");
 Check((await reader.ReplayAsync(tenant, recipient, 1, 1)).Count == 0, "cursor exclusive");
-await Reject(() => denied.ClaimAsync(tenant, 30), StoreFailure.Denied, "worker no grant");
-await Reject(() => worker.ClaimAsync(other, 30), StoreFailure.Denied, "worker wrong tenant");
-await Reject(() => worker.ClaimAsync(tenant, 1), StoreFailure.Invalid, "lease bound");
-var lease = await worker.ClaimAsync(tenant, 30) ?? throw new Exception("missing lease");
+await Reject(() => denied.ClaimDeliveryAsync(tenant, 30), StoreFailure.Denied, "worker no grant");
+await Reject(() => worker.ClaimDeliveryAsync(other, 30), StoreFailure.Denied, "worker wrong tenant");
+await Reject(() => worker.ClaimDeliveryAsync(tenant, 1), StoreFailure.Invalid, "lease bound");
+var lease = await worker.ClaimDeliveryAsync(tenant, 30) ?? throw new Exception("missing lease");
 Check(lease.EventId == first.EventId && lease.Recipient == recipient && lease.Generation == 1, "lease claim");
-Check(await otherWorker.ClaimAsync(tenant, 30) is null, "competing lease denied");
+Check(await otherWorker.ClaimDeliveryAsync(tenant, 30) is null, "competing lease denied");
 Check(!await otherWorker.FinishAsync(tenant, recipient, lease.EventId, lease.Generation, true, 0), "different worker cannot finish");
 Check(!await worker.FinishAsync(tenant, recipient, lease.EventId, lease.Generation + 1, true, 0), "wrong generation denied");
 Check(await worker.FinishAsync(tenant, recipient, lease.EventId, lease.Generation, true, 0), "owned lease completion");
@@ -151,7 +152,7 @@ await Regression(async () =>
     var rt = Guid.Parse("00000000-0000-0000-0000-000000000777");
     await Admin("INSERT INTO notify_access.worker_grant(role_oid,role_name,tenant,active) SELECT oid,rolname,'00000000-0000-0000-0000-000000000777',true FROM pg_roles WHERE rolname='fixture_worker_a'");
     await Admin("SELECT * FROM notify.publish('00000000-0000-0000-0000-000000000777','00000000-0000-0000-0000-000000000101','00000000-0000-0000-0000-000000000102','reap-test','alerts/security','{}')");
-    var expired = await worker.ClaimAsync(rt, 30) ?? throw new Exception("missing lease");
+    var expired = await worker.ClaimDeliveryAsync(rt, 30) ?? throw new Exception("missing lease");
     await Admin("UPDATE notify.outbox SET attempts=5,lease_until=clock_timestamp()-interval '1 second' WHERE tenant='00000000-0000-0000-0000-000000000777'");
     Check(await worker.ReapAsync(rt, 1) == 1, "reap exhausted owned lease");
     await using var query = owner.CreateCommand("SELECT state='dead' AND lease_actor IS NULL AND lease_actor_name IS NULL FROM notify.outbox WHERE tenant='00000000-0000-0000-0000-000000000777'");

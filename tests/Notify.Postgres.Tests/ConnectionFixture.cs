@@ -62,7 +62,7 @@ internal static class ConnectionFixture
         Check(events.Count == 1 && events[0].EventId == result.EventId, "verified TLS separate recipient replay");
         await using var worker = await Open(user: "fixture_secure_worker", cap: StorageCapability.Worker);
         var workerStore = new ScopedStore(worker);
-        var lease = await workerStore.ClaimAsync(tenant, 30);
+        var lease = await workerStore.ClaimDeliveryAsync(tenant, 30);
         Check(lease is not null && lease.EventId == result.EventId, "verified TLS worker claim");
         Check(await workerStore.FinishAsync(tenant, recipient, result.EventId, lease!.Generation, true, 0), "verified TLS worker completion");
         Console.WriteLine($"SECURE_CONNECTION_FIXTURE_PASSED {count} checks");

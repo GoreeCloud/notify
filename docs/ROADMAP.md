@@ -19,3 +19,5 @@ Secure storage connection admission implemented and verified in the isolated TLS
 REST API v1 candidate has a locally tested HTTP endpoint module. Remaining P0: qualified Identity access-token validation and issuer/subject-to-principal mapping, trusted pool lifecycle and explicit production host configuration; rate/concurrency limits and security qualification. No production startup or deployment.
 
 The explicit stream resolver is now implemented in the REST draft. Remaining activation gates: maintained resource-server token validation against an approved Identity issuer and audience, trusted host configuration, grant rotation/revocation and pool lifecycle, global resource limits and runtime qualification.
+
+Delivery consent and payload preparation candidate independently tested on protected main baseline (separate from REST draft). Next: reviewed provider engine extraction/qualification, channel/device subscriptions and consent management, held-event retention, bounded delivery processor, provider idempotency and failure recovery, Identity activation. No external sender.

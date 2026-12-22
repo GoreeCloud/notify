@@ -17,3 +17,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 - Review docs/API.md for the REST endpoint module. Run bash tests/postgres/run-adapter.sh (includes real isolated HTTP checks). Never promote the disposable fixture authentication handler, accept caller-controlled identity/scope, or ship an implicit issuer or endpoint. Production activation requires qualified Identity and trusted host configuration.
 
 - The REST draft's IssuerStreamAuthorizer requires verified raw issuer/subject claims from the qualified host scheme and explicit grants with distinct AdmittedStorage handles. Never use the test bearer handler outside the fixture; validate token purpose and all cryptographic claims in a maintained library before resolving grants.
+
+- Review docs/DELIVERY.md for consent-aware claim/preparation. Run both PostgreSQL fixtures. ClaimDeliveryAsync is the only claim path; do not reintroduce a claim that skips consent. Never treat publication consent or synthetic acknowledgement as provider delivery authorization. No provider I/O without current consent and a qualified worker/provider contract.
