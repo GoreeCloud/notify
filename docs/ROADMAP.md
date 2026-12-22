@@ -20,4 +20,4 @@ REST API v1 candidate has a locally tested HTTP endpoint module. Remaining P0: q
 
 The explicit stream resolver is now implemented in the REST draft. Remaining activation gates: maintained resource-server token validation against an approved Identity issuer and audience, trusted host configuration, grant rotation/revocation and pool lifecycle, global resource limits and runtime qualification.
 
-Delivery consent and payload preparation candidate independently tested on protected main baseline (separate from REST draft). Next: reviewed provider engine extraction/qualification, channel/device subscriptions, held-event retention, bounded delivery processor, provider idempotency and failure recovery, Identity activation. No external sender.
+Delivery consent and payload preparation candidate independently tested on protected main baseline (separate from REST draft). Next: reviewed provider engine extraction/qualification, channel/device subscriptions, retention for finished outbox rows and history, bounded delivery processor, provider idempotency and failure recovery, Identity activation. No external sender.

@@ -41,3 +41,5 @@ The explicit OpenAdmittedAsync factory produces an AdmittedStorage handle only a
 Development delivery admission: ClaimDeliveryAsync and PrepareDeliveryAsync use typed calls to the separate consent-aware worker functions; no provider I/O. Null preparation forbids delivery. See DELIVERY.md for consent, lease and activation constraints.
 
 ListConsentAsync and SetConsentAsync call the recipient consent functions with typed parameters. StoreFailure.NotFound means a publisher is unknown, withdrawn or unnamed. ReplayAsync also returns the publisher ID and name, and needs migration 006.
+
+ExpireHeldAsync ends delivery for old events without covering consent, in bounded batches with an operator-chosen age. It needs migration 007. See DELIVERY.md.
