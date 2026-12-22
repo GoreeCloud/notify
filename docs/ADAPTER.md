@@ -39,3 +39,5 @@ The adapter fixture now runs an additional isolated TLS/SCRAM phase: generated e
 The explicit OpenAdmittedAsync factory produces an AdmittedStorage handle only after existing secure connection admission, binding a read-only login label, capability and scoped store to the owned data source. The trusted host disposes it. This handle is not application authentication or ongoing role attestation. See API.md for its use in an immutable issuer/subject grant snapshot.
 
 Development delivery admission: ClaimDeliveryAsync and PrepareDeliveryAsync use typed calls to the separate consent-aware worker functions; no provider I/O. Null preparation forbids delivery. See DELIVERY.md for consent, lease and activation constraints.
+
+ListConsentAsync and SetConsentAsync call the recipient consent functions with typed parameters. StoreFailure.NotFound means a publisher is unknown, withdrawn or unnamed. ReplayAsync also returns the publisher ID and name, and needs migration 006.

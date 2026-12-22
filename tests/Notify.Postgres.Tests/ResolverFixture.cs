@@ -45,6 +45,7 @@ internal static class ResolverFixture
         combined.AddIdentity(new ClaimsIdentity([new Claim("sub","publisher")]));
         await Deny(combined, "multiple identities rejected");
         await Deny(Principal(), "publisher cannot replay", StreamOperation.Replay);
+        await Deny(Principal(), "publisher cannot manage consent", StreamOperation.ManageConsent);
         await Deny(Principal(), "invalid operation", (StreamOperation)99);
         await Deny(Principal(subject: new string('a',257)), "oversize subject");
         using var cancelled = new CancellationTokenSource();

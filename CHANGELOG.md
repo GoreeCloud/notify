@@ -30,3 +30,6 @@ Explicit immutable issuer and subject authorization snapshot, admitted capabilit
 Private explicit delivery consent, consent-aware fenced claim and current consent/lease recheck before payload release. Full PostgreSQL regression and real locking races passed; 16 new TLS delivery adapter checks alongside 52 adapter and 23 TLS checks. No provider I/O or live migration.
 
 Breaking correction in the same candidate: migration 005 and the adapter remove the older claim that ignored consent. Reproduced first: five old claims left an unconsented event permanently dead. Callers must use ClaimDeliveryAsync. No outbox rows change.
+
+## Development increment — recipient consent management
+Recipients with explicit permission can list named publishers and grant or revoke delivery per publisher and topic. Grants are never retroactive, and every change is recorded. Replay results now name the publisher, so NotificationEvent has two new fields and the adapter needs migration 006. Also fixed: an invalid text escape in a JSON topic returned 500 instead of 400.
