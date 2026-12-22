@@ -16,7 +16,7 @@ Deleting needs `delete_events` on the recipient's `read_grant`. It defaults to f
 
 ## What remains
 
-- **A deletion record** in `notify.deleted_event`: tenant, recipient, publisher, event ID, sequence number, time and a SHA-256 hash of the publisher's idempotency key. It holds no topic or content. Its purpose is to recognise retries. A predictable key could be guessed from its hash. These records have no expiry yet.
+- **A deletion record** in `notify.deleted_event`: tenant, recipient, publisher, event ID, sequence number, time and a SHA-256 hash of the publisher's idempotency key. It holds no topic or content. Its purpose is to recognise retries. A predictable key could be guessed from its hash. They can be removed after 90 days (RETENTION.md).
 - **Backups and database files.** Deleted content stays in backups until they expire, and in database files until PostgreSQL reclaims the space. Clients should tell people this.
 - **Consent and its history** are unchanged.
 
