@@ -104,3 +104,4 @@ echo 'POSTGRES_ACCESS_FIXTURE_PASSED'
 . tests/postgres/legacy-claim.sh
 . tests/postgres/recipient-consent.sh
 . tests/postgres/held-expiry.sh
+. tests/postgres/recipient-deletion.sh

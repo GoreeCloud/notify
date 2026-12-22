@@ -36,3 +36,6 @@ Recipients with explicit permission can list named publishers and grant or revok
 
 ## Development increment — held-event expiry
 Workers can retire old events that consent does not cover, so they no longer slow every claim. Measured at 100,000 held events, an idle claim fell from about 287 ms to 5 ms. Inbox events are kept, and consented events are never expired. Also fixed: an event whose consent was revoked during a lease could stay leased forever.
+
+## Development increment — recipient deletion
+Recipients with explicit permission can permanently delete their own notifications. Pending delivery stops, and a later publisher retry does not bring them back. Only a content-free deletion record remains.
