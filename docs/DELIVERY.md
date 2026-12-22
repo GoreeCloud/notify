@@ -22,7 +22,7 @@ Migration 005-retire-legacy-claim.sql removes the older identifier-only claim, a
 
 An event without covering consent waits as held. A recipient's later grant never covers earlier events (CONSENT.md), so old held events could only ever be delivered if an administrator backdated consent. Until then they slow every claim, including empty ones.
 
-Migration 007 adds `expire_held`, called through ExpireHeldAsync. It moves held events older than a chosen age to the final `expired` state in batches of up to 1,000, oldest first.
+Migration 008 adds `expire_held`, called through ExpireHeldAsync. (Number 007 is reserved for the device sender, which this does not depend on.) It moves held events older than a chosen age to the final `expired` state in batches of up to 1,000, oldest first.
 
 - **The inbox is unaffected.** Events stay readable through replay. Nothing is deleted.
 - **Consented events are never expired,** however old, so an outage cannot discard them.
@@ -33,7 +33,7 @@ Migration 007 adds `expire_held`, called through ExpireHeldAsync. It moves held 
 
 Measured on one development machine with PostgreSQL 16, one recipient and an idle claim: about 287 ms with 100,000 held events, 41 ms with 10,000, 11 ms with 1,000 and 5 ms with none. Clearing 100,000 took 100 batches and under 6 seconds. Treat these as relative, not as capacity figures.
 
-007 changes no existing row, but rebuilding the state check briefly locks and scans the outbox. To reverse it, drop the function; the `expired` state must stay allowed while any row uses it.
+008 changes no existing row, but rebuilding the state check briefly locks and scans the outbox. To reverse it, drop the function; the `expired` state must stay allowed while any row uses it.
 
 Dispatched, dead and expired outbox rows, inbox events and consent history still have no retention limit.
 

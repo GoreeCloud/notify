@@ -42,4 +42,4 @@ Development delivery admission: ClaimDeliveryAsync and PrepareDeliveryAsync use 
 
 ListConsentAsync and SetConsentAsync call the recipient consent functions with typed parameters. StoreFailure.NotFound means a publisher is unknown, withdrawn or unnamed. ReplayAsync also returns the publisher ID and name, and needs migration 006.
 
-ExpireHeldAsync ends delivery for old events without covering consent, in bounded batches with an operator-chosen age. It needs migration 007. See DELIVERY.md.
+ExpireHeldAsync ends delivery for old events without covering consent, in bounded batches with an operator-chosen age. It needs migration 008. See DELIVERY.md.

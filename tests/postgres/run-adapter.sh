@@ -37,7 +37,7 @@ psql < storage/postgres/003-invariants.sql
 psql < storage/postgres/004-delivery-consent.sql
 psql < storage/postgres/005-retire-legacy-claim.sql
 psql < storage/postgres/006-recipient-consent.sql
-psql < storage/postgres/007-held-expiry.sql
+psql < storage/postgres/008-held-expiry.sql
 psql < tests/postgres/access-setup.sql
 psql < tests/postgres/delivery-setup.sql
 docker run --rm --network "container:$cid" --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 2 --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -v "$PWD:/src:ro" -w /src "$sdk" dotnet tests/Notify.Postgres.Tests/bin/Release/net10.0/Notify.Postgres.Tests.dll

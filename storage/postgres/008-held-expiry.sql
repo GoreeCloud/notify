@@ -1,4 +1,5 @@
 -- Original GoreeCloud MIT source. Transactional migration after 001-006.
+-- Number 007 is reserved for the device sender; this migration does not depend on it.
 -- Ends delivery attempts for old events that current consent does not cover, so they stop
 -- slowing every claim. Only the outbox row changes state: the event stays in the inbox.
 -- Changes no existing row. Rebuilding the state check briefly locks and scans the outbox.

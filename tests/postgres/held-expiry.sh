@@ -1,11 +1,11 @@
-# Disposable fixture only. Sourced after recipient-consent.sh; applies migration 007.
+# Disposable fixture only. Sourced after recipient-consent.sh; applies migration 008.
 ht=00000000-0000-0000-0000-000000000870
 hr=00000000-0000-0000-0000-000000000871
 hp=00000000-0000-0000-0000-000000000872
 before=$(snapshot)
-psql < storage/postgres/007-held-expiry.sql
+psql < storage/postgres/008-held-expiry.sql
 [[ "$(snapshot)" == "$before" ]]
-echo 'PASS migration 007 changes no consent, event or outbox row'
+echo 'PASS migration 008 changes no consent, event or outbox row'
 psql >/dev/null <<SQL
 INSERT INTO notify_access.worker_grant(role_oid,role_name,tenant,active) SELECT oid,rolname,'$ht',true FROM pg_roles WHERE rolname IN ('fixture_worker_a','fixture_worker_b');
 INSERT INTO notify_access.delivery_consent(tenant,recipient,publisher,topic,enabled,allow_since) VALUES
