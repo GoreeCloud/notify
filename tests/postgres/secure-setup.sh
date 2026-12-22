@@ -3,7 +3,7 @@
 tls=$(mktemp -d)
 chmod 700 "$tls"
 trap 'rm -rf -- "$tls"; cleanup' EXIT
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=NotifyFixtureCA -keyout "$tls/ca.key" -out "$tls/ca.crt" >/dev/null 2>&1
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=NotifyFixtureCA -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout "$tls/ca.key" -out "$tls/ca.crt" >/dev/null 2>&1
 openssl req -newkey rsa:2048 -nodes -subj /CN=localhost -keyout "$tls/server.key" -out "$tls/server.csr" >/dev/null 2>&1
 printf '%s\n' 'subjectAltName=DNS:localhost' 'extendedKeyUsage=serverAuth' > "$tls/server.ext"
 openssl x509 -req -in "$tls/server.csr" -CA "$tls/ca.crt" -CAkey "$tls/ca.key" -CAcreateserial -days 1 -extfile "$tls/server.ext" -out "$tls/server.crt" >/dev/null 2>&1

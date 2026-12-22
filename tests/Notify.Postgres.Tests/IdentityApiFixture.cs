@@ -59,6 +59,7 @@ internal static class IdentityApiFixture
         app.UseAuthorization();
         app.MapNotifyV1();
         app.MapNotifyDevicesV1(new());
+        app.MapNotifySignInMetadata("https://notify.example.invalid/family", FakeIssuer.Issuer);
         await app.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()), Timeout = TimeSpan.FromSeconds(20) };
         var used = new List<string>();
@@ -85,6 +86,21 @@ internal static class IdentityApiFixture
         string ServiceToken(string scope, string? subject = null) => issuer.Token(issuer.Claims(FakeIssuer.Service, scope, subject));
         static string Missing(string scope) => $"Bearer error=\"insufficient_scope\", scope=\"{scope}\"";
 
+        using (var response = await client.GetAsync("/.well-known/oauth-protected-resource/family"))
+        {
+            var about = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+            if (!response.IsSuccessStatusCode || about.GetProperty("resource").GetString() != "https://notify.example.invalid/family" ||
+                about.GetProperty("authorization_servers").EnumerateArray().Single().GetString() != FakeIssuer.Issuer ||
+                about.GetProperty("scopes_supported").GetArrayLength() != 5) throw new Exception("FAIL sign-in metadata");
+            checks++;
+            Console.WriteLine("PASS identity HTTP anyone can read where to sign in");
+        }
+        foreach (string bad in new[] { "http://notify.example.invalid", "https://notify.example.invalid/", "https://u@notify.example.invalid", "https://notify.example.invalid?a", "notify.example.invalid", "" })
+        {
+            try { app.MapNotifySignInMetadata(bad, FakeIssuer.Issuer); } catch (ArgumentException) { continue; }
+            throw new Exception("FAIL unusable address accepted: " + bad);
+        }
+        checks++;
         await Expect(201, null, null, "service publishes", HttpMethod.Post, Events, ServiceToken("notify.events.publish"), Body);
         await Expect(200, null, null, "person reads", HttpMethod.Get, Events, PersonToken("notify.inbox.read"));
         await Expect(200, null, null, "person lists consent", HttpMethod.Get, Consents, PersonToken("notify.consents.manage"));
