@@ -226,6 +226,20 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
         }, ct);
     }
 
+    /// <summary>End delivery for events older than minAge that current consent does not cover.
+    /// Returns how many changed; repeat until it returns less than limit. Events stay in the inbox.</summary>
+    public Task<int> ExpireHeldAsync(Guid tenant, TimeSpan minAge, int limit, CancellationToken ct = default)
+    {
+        Require(tenant != Guid.Empty && limit is >= 1 and <= 1000);
+        Require(minAge >= TimeSpan.FromHours(1) && minAge <= TimeSpan.FromDays(365));
+        return Execute(async () =>
+        {
+            await using var cmd = Command("SELECT notify_access.expire_held($1,$2,$3)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Integer, (int)Math.Ceiling(minAge.TotalSeconds)), (NpgsqlDbType.Integer, limit));
+            return (int)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? throw new StoreException(StoreFailure.Unexpected));
+        }, ct);
+    }
+
     public Task<int> ReapAsync(Guid tenant, int limit, CancellationToken ct = default)
     {
         Require(tenant != Guid.Empty && limit is >= 1 and <= 100);

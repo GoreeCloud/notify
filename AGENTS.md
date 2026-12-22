@@ -21,3 +21,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 - Review docs/DELIVERY.md for consent-aware claim/preparation. Run both PostgreSQL fixtures. ClaimDeliveryAsync is the only claim path; do not reintroduce a claim that skips consent. Never treat publication consent or synthetic acknowledgement as provider delivery authorization. No provider I/O without current consent and a qualified worker/provider contract.
 
 - Review docs/CONSENT.md before changing consent. Keep consent per publisher and topic, never retroactive, and never granted to an unnamed publisher. Do not let inbox read access imply consent management.
+
+- Held-event expiry must never touch an event that current consent covers, and never delete inbox events. See docs/DELIVERY.md.
