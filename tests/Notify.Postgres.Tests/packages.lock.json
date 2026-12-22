@@ -26,6 +26,7 @@
       "notify.api": {
         "type": "Project",
         "dependencies": {
+          "Notify.Delivery": "[1.0.0, )",
           "Notify.Postgres": "[1.0.0, )"
         }
       },

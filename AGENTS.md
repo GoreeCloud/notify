@@ -25,3 +25,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 - Review docs/CONNECTED-DELIVERY.md before changing Notify.Delivery. Count an event as delivered only after a device confirms it. Release a lease only when nothing can have left. Pass DeviceHub.Connect only values from a verified identity.
 
 - Held-event expiry must never touch an event that current consent covers, and never delete inbox events. See docs/DELIVERY.md.
+
+- Review docs/DEVICES.md before changing device endpoints. A device ID is not a credential. Do not let inbox access imply device use, keep the regular check on open streams, and never let a removed ID return.

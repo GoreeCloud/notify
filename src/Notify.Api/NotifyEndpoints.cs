@@ -10,7 +10,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace GoreeCloud.Notify.Api;
 
-public enum StreamOperation { Publish, Replay, ManageConsent }
+public enum StreamOperation { Publish, Replay, ManageConsent, UseDevices }
 public sealed record StreamBinding(Guid Tenant, Guid Recipient, ScopedStore Store);
 
 /// <summary>Trusted host boundary. Bind verified issuer/subject and operation to one scoped
@@ -46,10 +46,11 @@ public static class NotifyEndpoints
         return group;
     }
 
-    private static IResult Error(int status, string error) => Results.Json(new { error }, statusCode: status);
+    internal static IResult Error(int status, string error) => Results.Json(new { error }, statusCode: status);
 
-    private static async Task<IResult> WithBinding(HttpContext context, IStreamAuthorizer authorizer,
-        StreamOperation operation, Func<StreamBinding, CancellationToken, Task<IResult>> action)
+    internal static async Task<IResult> WithBinding(HttpContext context, IStreamAuthorizer authorizer,
+        StreamOperation operation, Func<StreamBinding, CancellationToken, Task<IResult>> action,
+        string conflict = "idempotency_conflict", string notFound = "consent_source_unavailable")
     {
         context.Response.Headers.CacheControl = "no-store";
         if (!context.User.Identities.Any(i => i.IsAuthenticated))
@@ -69,9 +70,9 @@ public static class NotifyEndpoints
             {
                 StoreFailure.Denied => Error(403, "forbidden"),
                 StoreFailure.Invalid => Error(400, "invalid_request"),
-                StoreFailure.Conflict => Error(409, "idempotency_conflict"),
+                StoreFailure.Conflict => Error(409, conflict),
                 StoreFailure.Unavailable => Error(503, "unavailable"),
-                StoreFailure.NotFound => Error(404, "consent_source_unavailable"),
+                StoreFailure.NotFound => Error(404, notFound),
                 _ => Error(500, "internal_error")
             };
         }
@@ -86,7 +87,7 @@ public static class NotifyEndpoints
     }
 
     /// <summary>Bounded strict JSON body shared by all write endpoints. Exactly one value is null.</summary>
-    private static async Task<(JsonDocument? Document, IResult? Error)> ReadBody(HttpRequest request, CancellationToken ct)
+    internal static async Task<(JsonDocument? Document, IResult? Error)> ReadBody(HttpRequest request, CancellationToken ct)
     {
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var media) ||
             !string.Equals(media.MediaType.Value, "application/json", StringComparison.OrdinalIgnoreCase) ||
@@ -208,7 +209,7 @@ public static class NotifyEndpoints
         });
 
     /// <summary>Escapes that are not valid text (such as a lone surrogate) are caller errors.</summary>
-    private static string Text(JsonElement value)
+    internal static string Text(JsonElement value)
     {
         try { return value.GetString()!; }
         catch (InvalidOperationException) { throw new JsonException(); }

@@ -10,7 +10,8 @@ public sealed record Publication(Guid EventId, long Sequence, bool Created);
 public sealed record NotificationEvent(Guid EventId, long Sequence, string Topic, JsonElement Payload, DateTime CreatedUtc,
     Guid Publisher, string? PublisherName);
 public sealed record DeliveryLease(Guid Recipient, Guid EventId, long Generation, int Attempts);
-public sealed record PreparedDelivery(string Topic, JsonElement Payload, DateTime CreatedUtc)
+public sealed record PreparedDelivery(string Topic, JsonElement Payload, DateTime CreatedUtc, long Sequence,
+    Guid Publisher, string? PublisherName)
 {
     // Avoid accidentally logging notification content via record interpolation.
     public override string ToString() => "PreparedDelivery { content redacted }";
@@ -20,6 +21,9 @@ public sealed record PreparedDelivery(string Topic, JsonElement Payload, DateTim
 public sealed record ConsentSource(Guid Publisher, string? PublisherName, string Topic, bool Enabled,
     DateTime? AllowSinceUtc, bool CanEnable);
 public sealed record ConsentChange(string? PublisherName, bool Enabled, DateTime? AllowSinceUtc, bool Changed);
+/// <summary>One of the recipient's registered devices. The ID identifies it; it is not a credential.</summary>
+public sealed record RegisteredDevice(Guid Device, string Name, DateTime RegisteredUtc, DateTime? LastSeenUtc);
+public sealed record DeviceRegistration(bool Created, DateTime RegisteredUtc);
 public enum StoreFailure { Denied, Invalid, Conflict, Unavailable, Unexpected, NotFound }
 
 /// <summary>Public-safe error category. Never retains SQL, payload, connection string or server error detail.</summary>
@@ -179,6 +183,56 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
         }, ct);
     }
 
+    /// <summary>Register or rename one of the recipient's devices. NotFound means that the ID was
+    /// removed and cannot return; Conflict means that the recipient has too many devices.</summary>
+    public Task<DeviceRegistration> RegisterDeviceAsync(Guid tenant, Guid recipient, Guid device, string name, CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        Require(device != Guid.Empty && name is { Length: >= 1 and <= 120 } && !name.Contains('\0') && ByteCount(name) <= 240);
+        return Execute(async () =>
+        {
+            await using var cmd = Command("SELECT created,registered_at FROM notify_access.register_device($1,$2,$3,$4)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, device), (NpgsqlDbType.Text, name));
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false)) throw new StoreException(StoreFailure.Unexpected);
+            return new DeviceRegistration(reader.GetBoolean(0), reader.GetDateTime(1));
+        }, ct);
+    }
+
+    public Task<IReadOnlyList<RegisteredDevice>> ListDevicesAsync(Guid tenant, Guid recipient, CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        return Execute<IReadOnlyList<RegisteredDevice>>(async () =>
+        {
+            await using var cmd = Command("SELECT device,display_name,registered_at,last_seen_at FROM notify_access.list_devices($1,$2)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient));
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            var devices = new List<RegisteredDevice>();
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                devices.Add(new(reader.GetGuid(0), reader.GetString(1), reader.GetDateTime(2), reader.IsDBNull(3) ? null : reader.GetDateTime(3)));
+            return devices;
+        }, ct);
+    }
+
+    /// <summary>Remove a device for good. False when it was not registered.</summary>
+    public Task<bool> RevokeDeviceAsync(Guid tenant, Guid recipient, Guid device, CancellationToken ct = default)
+        => DeviceCall("SELECT notify_access.revoke_device($1,$2,$3)", tenant, recipient, device, ct);
+
+    /// <summary>Record that a device is connected. False when it may not receive any more.</summary>
+    public Task<bool> DeviceSeenAsync(Guid tenant, Guid recipient, Guid device, CancellationToken ct = default)
+        => DeviceCall("SELECT notify_access.device_seen($1,$2,$3)", tenant, recipient, device, ct);
+
+    private Task<bool> DeviceCall(string sql, Guid tenant, Guid recipient, Guid device, CancellationToken ct)
+    {
+        CheckScope(tenant, recipient);
+        Require(device != Guid.Empty);
+        return Execute(async () =>
+        {
+            await using var cmd = Command(sql, (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, device));
+            return (bool)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? throw new StoreException(StoreFailure.Unexpected));
+        }, ct);
+    }
+
     /// <summary>Claim for any recipient in the tenant. Missing or disabled consent leaves the event pending with
     /// its retry budget intact.</summary>
     public Task<DeliveryLease?> ClaimDeliveryAsync(Guid tenant, int seconds, CancellationToken ct = default)
@@ -235,12 +289,13 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
         Require(eventId != Guid.Empty && generation > 0);
         return Execute<PreparedDelivery?>(async () =>
         {
-            await using var cmd = Command("SELECT topic,payload,created_at FROM notify_access.prepare_delivery($1,$2,$3,$4)",
+            await using var cmd = Command("SELECT topic,payload,created_at,seq,publisher,publisher_name FROM notify_access.prepare_delivery($1,$2,$3,$4)",
                 (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, eventId), (NpgsqlDbType.Bigint, generation));
             await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             if (!await reader.ReadAsync(ct).ConfigureAwait(false)) return null;
             using var json = JsonDocument.Parse(reader.GetString(1), PayloadOptions);
-            return new PreparedDelivery(reader.GetString(0), json.RootElement.Clone(), reader.GetDateTime(2));
+            return new PreparedDelivery(reader.GetString(0), json.RootElement.Clone(), reader.GetDateTime(2),
+                reader.GetInt64(3), reader.GetGuid(4), reader.IsDBNull(5) ? null : reader.GetString(5));
         }, ct);
     }
 
