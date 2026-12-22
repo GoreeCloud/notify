@@ -20,7 +20,7 @@ REST API v1 candidate has a locally tested HTTP endpoint module. Remaining P0: q
 
 The explicit stream resolver is now implemented in the REST draft. Remaining activation gates: maintained resource-server token validation against an approved Identity issuer and audience, trusted host configuration, grant rotation/revocation and pool lifecycle, global resource limits and runtime qualification.
 
-The sender for connected devices and its endpoints (registration, removal, stream, confirmation) are implemented and tested with synthetic clients. Next: the Android client. Live use still depends on the Identity issuer and a host. See CONNECTED-DELIVERY.md and DEVICES.md.
+The sender for connected devices and its endpoints (registration, removal, stream, confirmation) are implemented and tested with synthetic clients. The Android client is in development and tested on emulators. Next: sign-in through Identity, a host, and tests on a physical phone. See CONNECTED-DELIVERY.md, DEVICES.md and ANDROID.md.
 
 Delivery consent and payload preparation candidate independently tested on protected main baseline (separate from REST draft). Next: reviewed provider engine extraction/qualification, channel/device subscriptions, retention for finished outbox rows and history, bounded delivery processor, provider idempotency and failure recovery, Identity activation. No external sender.
 
