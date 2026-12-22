@@ -21,6 +21,8 @@ public sealed record PreparedDelivery(string Topic, JsonElement Payload, DateTim
 public sealed record ConsentSource(Guid Publisher, string? PublisherName, string Topic, bool Enabled,
     DateTime? AllowSinceUtc, bool CanEnable);
 public sealed record ConsentChange(string? PublisherName, bool Enabled, DateTime? AllowSinceUtc, bool Changed);
+/// <summary>Records past their retention period, by kind. Never includes inbox events.</summary>
+public sealed record CleanupCounts(long Delivered, long Expired, long Failed, long ConsentHistory, long DeletionRecords);
 /// <summary>One of the recipient's registered devices. The ID identifies it; it is not a credential.</summary>
 public sealed record RegisteredDevice(Guid Device, string Name, DateTime RegisteredUtc, DateTime? LastSeenUtc);
 public sealed record DeviceRegistration(bool Created, DateTime RegisteredUtc);
@@ -338,6 +340,26 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
             await using var cmd = Command("SELECT notify_access.expire_held($1,$2,$3)",
                 (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Integer, (int)Math.Ceiling(minAge.TotalSeconds)), (NpgsqlDbType.Integer, limit));
             return (int)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? throw new StoreException(StoreFailure.Unexpected));
+        }, ct);
+    }
+
+    /// <summary>Count everything past its fixed retention period. Removes nothing.</summary>
+    public Task<CleanupCounts> CountDueRecordsAsync(Guid tenant, CancellationToken ct = default) => Purge(tenant, 1, false, ct);
+
+    /// <summary>Permanently remove up to limit records of each kind past their fixed retention period.
+    /// Repeat until every count is below limit. Inbox events are never removed.</summary>
+    public Task<CleanupCounts> RemoveDueRecordsAsync(Guid tenant, int limit, CancellationToken ct = default) => Purge(tenant, limit, true, ct);
+
+    private Task<CleanupCounts> Purge(Guid tenant, int limit, bool apply, CancellationToken ct)
+    {
+        Require(tenant != Guid.Empty && limit is >= 1 and <= 1000);
+        return Execute(async () =>
+        {
+            await using var cmd = Command("SELECT delivered,expired,failed,consent_history,deletion_records FROM notify_access.purge_records($1,$2,$3)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Integer, limit), (NpgsqlDbType.Boolean, apply));
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false)) throw new StoreException(StoreFailure.Unexpected);
+            return new CleanupCounts(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3), reader.GetInt64(4));
         }, ct);
     }
 

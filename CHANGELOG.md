@@ -45,3 +45,6 @@ Recipients can register, list and remove devices, receive alerts over an authent
 
 ## Development increment — recipient deletion
 Recipients with explicit permission can permanently delete their own notifications. Pending delivery stops, and a later publisher retry does not bring them back. Only a content-free deletion record remains.
+
+## Development increment — retention cleanup
+An explicitly permitted worker can remove finished delivery records, old consent history and deletion records after fixed periods, with a count-only mode. Inbox notifications are never removed and nothing runs automatically. Delivery records now store when they finished.

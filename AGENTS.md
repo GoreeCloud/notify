@@ -28,3 +28,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 
 - Review docs/DEVICES.md before changing device endpoints. A device ID is not a credential. Do not let inbox access imply device use, keep the regular check on open streams, and never let a removed ID return.
 - Review docs/DELETION.md before changing deletion or publish. A publisher retry must never restore a deleted event, and deletion records must never hold topic or content.
+
+- Review docs/RETENTION.md before changing cleanup. It must never remove inbox events, unfinished deliveries or the latest consent entry, and periods change only through a reviewed migration.

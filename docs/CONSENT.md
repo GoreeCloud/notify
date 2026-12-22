@@ -19,7 +19,7 @@ Changing consent needs `manage_consent` on the recipient's `read_grant`. It defa
 
 ## Record of changes
 
-`delivery_consent_history` records each grant, revocation and removal with the publisher name at the time, the database login and the timestamp. A trigger writes it, so direct administrator changes are included. Runtime roles cannot read, edit or delete it. A superuser still can, and `TRUNCATE` is not recorded. Changes made before migration 006 are not in it. It has no retention limit yet.
+`delivery_consent_history` records each grant, revocation and removal with the publisher name at the time, the database login and the timestamp. A trigger writes it, so direct administrator changes are included. Runtime roles cannot read, edit or delete it. A superuser still can, and `TRUNCATE` is not recorded. Changes made before migration 006 are not in it. Older entries can be removed after 2 years, but never the latest one for a publisher and topic (RETENTION.md).
 
 ## REST API
 

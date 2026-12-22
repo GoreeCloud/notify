@@ -45,3 +45,5 @@ ListConsentAsync and SetConsentAsync call the recipient consent functions with t
 ExpireHeldAsync ends delivery for old events without covering consent, in bounded batches with an operator-chosen age. It needs migration 008. See DELIVERY.md.
 
 DeleteEventsAsync permanently deletes 1 to 100 of the recipient's own events and returns how many existed. It needs migration 009. See DELETION.md.
+
+CountDueRecordsAsync and RemoveDueRecordsAsync count or remove records past their fixed retention periods. They need migration 011 and a purge grant. See RETENTION.md.
