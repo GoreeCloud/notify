@@ -20,7 +20,7 @@ import pathlib,sys
 password=pathlib.Path(sys.argv[1]).read_text()
 assert len(password)==64 and all(c in '0123456789abcdef' for c in password)
 print("SET password_encryption='scram-sha-256';")
-roles={'fixture_secure_publisher':'notify_publisher','fixture_secure_reader':'notify_recipient','fixture_secure_worker':'notify_worker','fixture_secure_mixed':'notify_publisher,notify_recipient','fixture_secure_elevated':'notify_publisher','fixture_secure_raw':'notify_publisher','fixture_secure_unmapped':'notify_publisher','fixture_secure_manager':'notify_recipient'}
+roles={'fixture_secure_publisher':'notify_publisher','fixture_secure_reader':'notify_recipient','fixture_secure_worker':'notify_worker','fixture_secure_mixed':'notify_publisher,notify_recipient','fixture_secure_elevated':'notify_publisher','fixture_secure_raw':'notify_publisher','fixture_secure_unmapped':'notify_publisher','fixture_secure_manager':'notify_recipient','fixture_secure_deleter':'notify_recipient'}
 for role,groups in roles.items():
  print(f"CREATE ROLE {role} LOGIN PASSWORD '{password}' IN ROLE {groups}" + (' CREATEDB' if role=='fixture_secure_elevated' else '') + ';')
 print("GRANT USAGE ON SCHEMA notify TO fixture_secure_raw;")
@@ -28,6 +28,7 @@ print("INSERT INTO notify_access.publish_grant(role_oid,role_name,tenant,recipie
 print("INSERT INTO notify_access.read_grant(role_oid,role_name,tenant,recipient,active) SELECT oid,rolname,'00000000-0000-0000-0000-000000000400','00000000-0000-0000-0000-000000000401',true FROM pg_roles WHERE rolname='fixture_secure_reader';")
 print("INSERT INTO notify_access.read_grant(role_oid,role_name,tenant,recipient,active,manage_consent) SELECT oid,rolname,'00000000-0000-0000-0000-000000000400','00000000-0000-0000-0000-000000000401',true,true FROM pg_roles WHERE rolname='fixture_secure_manager';")
 print("INSERT INTO notify_access.publish_grant(role_oid,role_name,tenant,recipient,topic,publisher,active,consent) SELECT oid,rolname,'00000000-0000-0000-0000-000000000400','00000000-0000-0000-0000-000000000401','alerts/unnamed','00000000-0000-0000-0000-000000000403',true,true FROM pg_roles WHERE rolname='fixture_secure_unmapped';")
+print("INSERT INTO notify_access.read_grant(role_oid,role_name,tenant,recipient,active,delete_events) SELECT oid,rolname,'00000000-0000-0000-0000-000000000400','00000000-0000-0000-0000-000000000401',true,true FROM pg_roles WHERE rolname='fixture_secure_deleter';")
 print("INSERT INTO notify_access.publisher_profile VALUES('00000000-0000-0000-0000-000000000400','00000000-0000-0000-0000-000000000402','Fixture Security');")
 print("INSERT INTO notify_access.worker_grant(role_oid,role_name,tenant,active) SELECT oid,rolname,'00000000-0000-0000-0000-000000000400',true FROM pg_roles WHERE rolname='fixture_secure_worker';")
 print("INSERT INTO notify_access.publish_grant(role_oid,role_name,tenant,recipient,topic,publisher,active,consent) SELECT oid,rolname,'00000000-0000-0000-0000-000000000600','00000000-0000-0000-0000-000000000601',topic,'00000000-0000-0000-0000-000000000602',true,true FROM pg_roles CROSS JOIN (VALUES ('alerts/delivery'),('alerts/held')) v(topic) WHERE rolname='fixture_secure_publisher';")

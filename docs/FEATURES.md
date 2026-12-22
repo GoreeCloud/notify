@@ -23,3 +23,5 @@ Development delivery consent foundation: deny-by-default exact tenant/recipient/
 Recipient consent management: list named publishers and grant or revoke delivery per publisher and topic, through the database, adapter and REST module, with a change history. No consent screen or production host. See CONSENT.md.
 
 Held-event expiry: a worker can retire old undeliverable events in bounded batches while the inbox keeps them. Not scheduled yet, because no delivery worker exists. See DELIVERY.md.
+
+Recipient deletion: permanently delete own notifications and stop their pending delivery, through the database, adapter and REST module. No client screen or undo. See DELETION.md.

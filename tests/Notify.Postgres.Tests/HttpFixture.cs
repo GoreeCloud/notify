@@ -36,11 +36,14 @@ internal static class HttpFixture
             "fixture_secure_unmapped", password, ca, StorageCapability.Publisher, 2);
         await using var manage = await SecureConnection.OpenAdmittedAsync("localhost", 5432, "notify_fixture",
             "fixture_secure_manager", password, ca, StorageCapability.Recipient, 2);
+        await using var remove = await SecureConnection.OpenAdmittedAsync("localhost", 5432, "notify_fixture",
+            "fixture_secure_deleter", password, ca, StorageCapability.Recipient, 2);
         var entries = new List<StreamGrant>
         {
             new("publisher", StreamOperation.Publish, Tenant, Recipient, pub),
             new("recipient", StreamOperation.Replay, Tenant, Recipient, read),
             new("recipient", StreamOperation.ManageConsent, Tenant, Recipient, manage),
+            new("recipient", StreamOperation.DeleteEvents, Tenant, Recipient, remove),
             new("wrong-scope", StreamOperation.Publish, Guid.Parse("00000000-0000-0000-0000-000000000999"), Recipient, unmapped)
         };
         var authorizer = new IssuerStreamAuthorizer(Issuer, Scheme, entries);
@@ -164,9 +167,51 @@ internal static class HttpFixture
             using var finalPage = JsonDocument.Parse(await finalReplay.Content.ReadAsStringAsync());
             Check(finalPage.RootElement.GetProperty("nextCursor").GetInt64() == 3, "invalid requests caused no sequence gaps");
             await ConsentAsync();
+            await DeletionAsync();
             Console.WriteLine($"HTTP_API_FIXTURE_PASSED {checks} checks");
         }
         finally { await app.StopAsync(); }
+
+        async Task DeletionAsync()
+        {
+            const string url = "/v1/notifications/delete";
+            string Ids(params object[] ids) => JsonSerializer.Serialize(new { eventIds = ids });
+            async Task<JsonElement> Ok(HttpMethod method, string target, string? token, string? json, HttpStatusCode code, string label, string? key = null)
+            {
+                using var response = await Send(method, target, token, json, key: key);
+                using var parsed = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Check(response.StatusCode == code && response.Headers.CacheControl?.NoStore == true, label);
+                return parsed.RootElement.Clone();
+            }
+            async Task Bad(string json, string label, string target = url)
+                => await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, target, readToken, json, label);
+            var made = await Ok(HttpMethod.Post, path, pubToken, body, HttpStatusCode.Created, "event to delete published", "http-delete");
+            var id = made.GetProperty("eventId").GetGuid();
+            long sequence = made.GetProperty("sequence").GetInt64();
+            await Expect(HttpStatusCode.Unauthorized, HttpMethod.Post, url, null, Ids(id), "anonymous deletion denied");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Post, url, pubToken, Ids(id), "publisher cannot delete from an inbox");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Post, url, foreignToken, Ids(id), "foreign issuer cannot delete");
+            await Bad(Ids(), "empty deletion rejected");
+            await Bad(Ids(Enumerable.Range(0, 101).Select(_ => (object)Guid.NewGuid()).ToArray()), "deletion batch bound");
+            await Bad(Ids(id, "not-a-guid"), "deletion ID validated");
+            await Bad(Ids(id, 5), "deletion ID must be text");
+            await Bad("""{"eventIds":["\ud800"]}""", "invalid text escape in deletion ID");
+            await Bad("""{"eventIds":"all"}""", "deletion list required");
+            await Bad("""{"eventIds":["00000000-0000-0000-0000-000000000001"],"recipient":"x"}""", "deletion scope field rejected");
+            await Bad(Ids(id), "deletion scope query rejected", url + "?recipient=x");
+            var kept = await Ok(HttpMethod.Get, path + "?after=" + (sequence - 1), readToken, null, HttpStatusCode.OK, "event kept after refusals");
+            Check(kept.GetProperty("events").GetArrayLength() == 1, "refused deletions removed nothing");
+            var done = await Ok(HttpMethod.Post, url, readToken, Ids(id, Guid.NewGuid(), id), HttpStatusCode.OK, "own event deleted over HTTP");
+            Check(done.GetProperty("deleted").GetInt32() == 1, "deletion counts real deletions only");
+            var after = await Ok(HttpMethod.Get, path + "?after=" + (sequence - 1), readToken, null, HttpStatusCode.OK, "inbox after deletion");
+            Check(after.GetProperty("events").GetArrayLength() == 0, "deleted event is gone from the inbox");
+            var twice = await Ok(HttpMethod.Post, url, readToken, Ids(id), HttpStatusCode.OK, "repeated deletion accepted");
+            Check(twice.GetProperty("deleted").GetInt32() == 0, "repeated deletion changes nothing");
+            var retry = await Ok(HttpMethod.Post, path, pubToken, body, HttpStatusCode.OK, "publisher retry after deletion", "http-delete");
+            Check(retry.GetProperty("eventId").GetGuid() == id && !retry.GetProperty("created").GetBoolean(), "publisher retry looks like an ordinary repeat");
+            var still = await Ok(HttpMethod.Get, path + "?after=" + (sequence - 1), readToken, null, HttpStatusCode.OK, "inbox after retry");
+            Check(still.GetProperty("events").GetArrayLength() == 0, "publisher retry does not restore the event");
+        }
 
         async Task ConsentAsync()
         {
