@@ -10,7 +10,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace GoreeCloud.Notify.Api;
 
-public enum StreamOperation { Publish, Replay, ManageConsent, UseDevices }
+public enum StreamOperation { Publish, Replay, ManageConsent, DeleteEvents, UseDevices }
 public sealed record StreamBinding(Guid Tenant, Guid Recipient, ScopedStore Store);
 
 /// <summary>Trusted host boundary. Bind verified issuer/subject and operation to one scoped
@@ -41,6 +41,7 @@ public static class NotifyEndpoints
         group.RequireAuthorization(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
         group.MapPost("/notifications", Publish);
         group.MapGet("/notifications", Replay);
+        group.MapPost("/notifications/delete", Delete);
         group.MapGet("/delivery-consents", ListConsent);
         group.MapPut("/delivery-consents", SetConsent);
         return group;
@@ -155,6 +156,28 @@ public static class NotifyEndpoints
                     publisher = new { id = e.Publisher, name = e.PublisherName } }),
                 nextCursor = events.Count == 0 ? after : events[^1].Sequence
             });
+        });
+
+    private static Task<IResult> Delete(HttpContext context, IStreamAuthorizer authorizer)
+        => WithBinding(context, authorizer, StreamOperation.DeleteEvents, async (binding, ct) =>
+        {
+            if (context.Request.Query.Count != 0) return Error(400, "invalid_request");
+            var (document, error) = await ReadBody(context.Request, ct);
+            if (document is null) return error!;
+            using var owned = document;
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 1 ||
+                !root.TryGetProperty("eventIds", out var list) || list.ValueKind != JsonValueKind.Array ||
+                list.GetArrayLength() is < 1 or > 100)
+                return Error(400, "invalid_request");
+            var ids = new List<Guid>(list.GetArrayLength());
+            foreach (var item in list.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String || !Guid.TryParseExact(Text(item), "D", out var id))
+                    return Error(400, "invalid_request");
+                ids.Add(id);
+            }
+            return Results.Json(new { deleted = await binding.Store.DeleteEventsAsync(binding.Tenant, binding.Recipient, ids, ct) });
         });
 
     private static Task<IResult> ListConsent(HttpContext context, IStreamAuthorizer authorizer)

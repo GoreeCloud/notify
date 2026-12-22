@@ -13,3 +13,5 @@ Authorization locks the matching grant row through transaction commit. Revocatio
 The PostgreSQL fixture applies migration 002 after the existing concurrency and crash tests. Creates disposable restricted logins with synthetic data and a network-none database. Tests permitted publication/replay; no grant, wrong scope and topic, incorrect role, direct access, grant modification, session spoof, consent change, revoked reader and worker, competing worker and stale generation denial, both observed revocation lock orderings, and recreated principal rejection. No production access changes. See tests/postgres/access.sh and access-setup.sql. Fixture login trust is isolated test-only, not a production configuration.
 
 Migration 006 adds manage_consent to read_grant, false by default, for recipient consent changes. Replay access alone does not allow them. See CONSENT.md.
+
+Migration 009 adds delete_events to read_grant, false by default, for recipient deletion. Neither replay nor consent management allows it. See DELETION.md.

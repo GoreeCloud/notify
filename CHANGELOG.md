@@ -42,3 +42,6 @@ Workers can retire old events that consent does not cover, so they no longer slo
 
 ## Development increment — device endpoints
 Recipients can register, list and remove devices, receive alerts over an authenticated event stream and confirm them. Adds migration 010. PreparedDelivery and OutgoingDelivery now carry the sequence and publisher, so the adapter needs 010. No package change, host, phone app or deployment.
+
+## Development increment — recipient deletion
+Recipients with explicit permission can permanently delete their own notifications. Pending delivery stops, and a later publisher retry does not bring them back. Only a content-free deletion record remains.

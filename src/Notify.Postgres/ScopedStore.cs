@@ -142,6 +142,21 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
         }, ct);
     }
 
+    /// <summary>Permanently delete the recipient's own events and stop their pending delivery.
+    /// Returns how many existed. Unknown or already deleted IDs are ignored, so retrying is safe.</summary>
+    public Task<int> DeleteEventsAsync(Guid tenant, Guid recipient, IReadOnlyCollection<Guid> eventIds, CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        Require(eventIds is { Count: >= 1 and <= 100 });
+        var ids = eventIds.ToArray();
+        return Execute(async () =>
+        {
+            await using var cmd = Command("SELECT notify_access.delete_events($1,$2,$3)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Array | NpgsqlDbType.Uuid, ids));
+            return (int)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? throw new StoreException(StoreFailure.Unexpected));
+        }, ct);
+    }
+
     /// <summary>Publishers and topics this recipient can decide about. The cursor is the last
     /// publisher and topic of the previous page; pass both or neither.</summary>
     public Task<IReadOnlyList<ConsentSource>> ListConsentAsync(Guid tenant, Guid recipient, Guid? afterPublisher,

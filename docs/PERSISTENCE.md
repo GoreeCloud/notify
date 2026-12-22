@@ -9,7 +9,7 @@ This is original GoreeCloud PostgreSQL SQL, not the full imported Notifo schedul
 - An outbox claim takes a bounded lease with a monotonically increasing generation, using SKIP LOCKED. Expired claims can be recovered; old generations or expired leases cannot finalize. Up to five attempts; explicit retry delay 1–3600 seconds; bounded reaping of exhausted leases. No automatic background worker or delivery side effect.
 - Dispatched means the worker reported provider acceptance only. Fencing prevents stale database completion, not duplicate provider calls following a crash; external delivery is at least once, subject to provider idempotency and future receipt reconciliation. No guarantee of receipt/display/acknowledgment.
 - SQL functions are internal, security-invoker, and PUBLIC has no schema/table/function access. The fixture verifies untrusted-role denial; caller-supplied UUIDs are NOT identity or authorization. No service role grants, RLS or authenticated API are installed. A future API must derive publisher, tenant and recipient scopes from verified grants and use parameterized calls; workers need separately restricted capabilities. Do not grant this schema directly to users.
-- No production migration, transport, retention/deletion workflow, backup/restore, encrypted application payload, quotas or MIPS integration. Payloads are synthetic in tests; production privacy and retention design required before operation.
+- No production migration, transport, automatic retention, backup/restore, encrypted application payload, quotas or MIPS integration. Payloads are synthetic in tests; production privacy and retention design required before operation.
 
 ## Verification
 

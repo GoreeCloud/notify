@@ -19,3 +19,5 @@ The draft issuer/subject resolver requires a single already validated identity, 
 The delivery consent candidate adds private explicit grants and restricted worker payload preparation. Revocation is transaction-ordered; already released content cannot be recalled. Migration 005 removes the older claim that ignored consent, so no runtime role can reserve an event without the consent check. No raw content logging; no live provider. See docs/DELIVERY.md.
 
 Recipient consent changes need an explicit manage_consent grant, which inbox readers do not have by default. Unknown, withdrawn and unnamed publishers get the same refusal. Changes are recorded by trigger, including direct administrator changes. Look-alike letters in publisher names are not detected and there is no change rate limit yet. See docs/CONSENT.md.
+
+Recipient deletion needs an explicit delete_events grant and is permanent. The definer role can now delete event and outbox rows, but only through the scoped delete_events function. A content-free deletion record stops publisher retries from restoring a notification. Backups keep deleted content until they expire. See docs/DELETION.md.
