@@ -7,6 +7,11 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.goreecloud.notify.net.ServerAddress
+import com.goreecloud.notify.signin.Grant
+import com.goreecloud.notify.signin.GrantStore
+import com.goreecloud.notify.signin.PendingSignIn
+import org.json.JSONException
+import org.json.JSONObject
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.util.UUID
@@ -16,36 +21,65 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Which server this phone uses, who it is there, and how the person signed in. */
-class Session(context: Context, private val allowLocalHttp: Boolean, name: String = "session") {
+@SuppressLint("ApplySharedPref") // Written at once: a lost refresh token or a half sign-out cannot be repaired later.
+class Session(context: Context, name: String = "session") : GrantStore {
     private val prefs: SharedPreferences = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private val secret = KeystoreBox("notify-$name")
 
-    val server: ServerAddress? get() = prefs.getString("server", null)?.let { ServerAddress.parse(it, allowLocalHttp) }
+    val server: ServerAddress? get() = prefs.getString("server", null)?.let { ServerAddress.parse(it) }
 
     /** A random ID made on this phone. Removing the device on the server retires it for good. */
     val device: UUID? get() = prefs.getString("device", null)?.let(UUID::fromString)
     val deviceName: String get() = prefs.getString("deviceName", null).orEmpty()
     val registered: Boolean get() = prefs.getBoolean("registered", false)
     val paused: Boolean get() = prefs.getBoolean("paused", false)
-    val token: String? get() = prefs.getString("token", null)?.let(secret::open)
     val active: Boolean get() = server != null && device != null
 
-    // Written at once: the receiver reads these values in the next moment.
-    @SuppressLint("ApplySharedPref")
-    fun begin(server: ServerAddress, deviceName: String, token: String) {
+    /** Issuer and subject. Stays after a sign-in ended, to recognise the same person coming back. */
+    val lastPerson: String? get() = prefs.getString("person", null)
+
+    /** Somebody signed out on this phone, so the next sign-in asks who it is. */
+    val leftHere: Boolean get() = prefs.getBoolean("left", false)
+
+    /** For display only. */
+    val account: String? get() = prefs.getString("account", null)
+
+    override var grant: Grant?
+        get() = open("grant", Grant::of)
+        set(value) = keep("grant", value?.toJson())
+
+    var pending: PendingSignIn?
+        get() = open("pending", PendingSignIn::of)
+        set(value) = keep("pending", value?.toJson())
+
+    fun begin(server: ServerAddress, deviceName: String, grant: Grant) {
         prefs.edit().clear().putString("server", server.url).putString("device", UUID.randomUUID().toString())
-            .putString("deviceName", deviceName).putString("token", secret.seal(token)).commit()
+            .putString("deviceName", deviceName).commit()
+        resume(grant)
+    }
+
+    fun resume(grant: Grant) {
+        prefs.edit().putString("person", grant.identity.issuer + " " + grant.subject).putString("account", grant.account)
+            .putString("grant", secret.seal(grant.toJson().toString())).commit()
     }
 
     fun setRegistered() = prefs.edit().putBoolean("registered", true).apply()
     fun setPaused(paused: Boolean) = prefs.edit().putBoolean("paused", paused).apply()
     fun setDeviceName(name: String) = prefs.edit().putString("deviceName", name).apply()
 
-    // Written at once: a sign-out must survive the app being stopped right after it.
-    @SuppressLint("ApplySharedPref")
     fun end() {
-        prefs.edit().clear().commit()
+        prefs.edit().clear().putBoolean("left", true).commit()
         secret.forget()
+    }
+
+    private fun <T> open(name: String, read: (JSONObject) -> T): T? = try {
+        prefs.getString(name, null)?.let(secret::open)?.let { read(JSONObject(it)) }
+    } catch (_: JSONException) {
+        null
+    }
+
+    private fun keep(name: String, value: JSONObject?) {
+        prefs.edit().putString(name, value?.let { secret.seal(it.toString()) }).commit()
     }
 }
 
@@ -72,6 +106,7 @@ private class KeystoreBox(private val alias: String) {
 
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
+    @Synchronized
     private fun key(): SecretKey = store().getKey(alias, null) as SecretKey?
         ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
             init(

@@ -20,7 +20,10 @@
     <string name="server_address_help">For example notify.example.org</string>
     <string name="server_address_error">Enter an https address without a user name or question mark.</string>
     <string name="device_name">Name of this phone</string>
-    <string name="connect">Connect</string>
+    <string name="sign_in">Sign In with Identity</string>
+    <string name="sign_in_help">You sign in on your own Identity page in the browser. Notify never sees your password.</string>
+    <string name="sign_in_again">Sign in again</string>
+    <string name="continue_in_browser">Continue in your browser</string>
     <string name="connecting">Connecting…</string>
 
     <string name="inbox">Inbox</string>
@@ -75,13 +78,18 @@
 
     <string name="receive_alerts">Receive alerts on this phone</string>
     <string name="server">Server</string>
+    <string name="account">Signed in as</string>
     <string name="rename">Save name</string>
     <string name="notification_settings">Sounds and notification settings</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out of Notify?</string>
-    <string name="sign_out_text">This removes the phone from your devices and deletes the alerts stored on it. Your inbox stays on the server.</string>
-    <string name="sign_out_untold">Signed out on this phone. The server couldn\'t be reached, so remove this phone under Devices on another one.</string>
+    <string name="sign_out_text">This removes the phone from your devices, ends its sign-in and deletes the alerts stored on it. Your inbox stays on the server.</string>
+    <string name="sign_out_untold">Signed out on this phone. Not everything could be told on the server side, so check this phone under Devices and in GoreeCloud Identity.</string>
 
+    <string name="error_no_browser">Signing in needs a web browser. Install one, then try again.</string>
+    <string name="error_no_sign_in">This server doesn\'t offer a sign-in that Notify can use. Check the address.</string>
+    <string name="error_sign_in_expired">That sign-in took too long or was already used. Try again.</string>
+    <string name="error_sign_in_refused">GoreeCloud Identity didn\'t accept the sign-in. Try again, or ask whoever runs your server.</string>
     <string name="error_unreachable">Can\'t reach your server. Check that your phone is on the right network.</string>
     <string name="error_signed_out">Your sign-in was not accepted.</string>
     <string name="error_not_allowed">Your account isn\'t allowed to do this.</string>

@@ -91,12 +91,13 @@ class ReceiverTest {
     private val waits = mutableListOf<Long>()
     private var registered = false
     private var renewals = 0
+    private var identityDown = 0
     private var clock = 0L
 
     private fun run(server: Server): Server {
         server.receiver = Receiver(
             server, inbox, UUID.randomUUID(), { "Phone" }, { registered }, { registered = true }, { log += "announce ${names[it.id]}" },
-            { states += it }, { renewals-- > 0 }, { clock }, { waits += it },
+            { states += it }, { if (identityDown-- > 0) throw IOException("down"); renewals-- > 0 }, { clock }, { waits += it },
         )
         server.receiver.run()
         return server
@@ -164,6 +165,15 @@ class ReceiverTest {
         renewals = 5
         run(Server(listOf(RefusedException(Refusal.SignedOut)), listOf(RefusedException(Refusal.SignedOut)), listOf("stop")))
         assertEquals("a renewed sign-in that is refused again is over", ReceiverState.SignedOut, states.last())
+    }
+
+    @Test fun anIdentityOutageIsNotASignOut() {
+        identityDown = 2
+        renewals = 1
+        val ended = listOf<Any>(RefusedException(Refusal.SignedOut))
+        run(Server(ended, ended, ended, listOf("stop")))
+        assertEquals(ReceiverState.Off, states.last())
+        assertEquals("waited twice", 2, waits.size)
     }
 
     @Test fun waitsLongerAfterEachFailure() {

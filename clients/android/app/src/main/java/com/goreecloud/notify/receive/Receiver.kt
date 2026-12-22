@@ -95,9 +95,17 @@ class Receiver(
             } catch (e: RefusedException) {
                 when (e.refusal) {
                     Refusal.SignedOut -> {
-                        if (refreshed || !refreshSignIn()) return finish(ReceiverState.SignedOut)
-                        refreshed = true
-                        continue
+                        val renewed = try {
+                            !refreshed && refreshSignIn()
+                        } catch (_: IOException) {
+                            null // Identity cannot be reached. That is an outage, not a sign-out.
+                        }
+                        if (renewed == false) return finish(ReceiverState.SignedOut)
+                        if (renewed == true) {
+                            refreshed = true
+                            continue
+                        }
+                        wait = backoff(++failures)
                     }
                     Refusal.DeviceRemoved -> return finish(ReceiverState.DeviceRemoved)
                     Refusal.TooManyDevices -> return finish(ReceiverState.TooManyDevices)

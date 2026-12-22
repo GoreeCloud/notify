@@ -14,7 +14,6 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import com.goreecloud.notify.NotifyApp
-import com.goreecloud.notify.SignIn
 import com.goreecloud.notify.notify
 import kotlin.concurrent.thread
 
@@ -69,7 +68,7 @@ class ReceiverService : Service() {
                 server = api, inbox = app.alerts, device = device, deviceName = app.session::deviceName,
                 registered = app.session::registered, onRegistered = app.session::setRegistered,
                 announce = { stayAwake(); app.announcer.announce(it) }, onState = { show(app, it) },
-                refreshSignIn = { SignIn.refresh(app.session) }, now = SystemClock::elapsedRealtime,
+                refreshSignIn = { app.access.replace(app.session.grant?.accessToken) }, now = SystemClock::elapsedRealtime,
             )
             receiver = next
             worker = thread(name = "receiver") {

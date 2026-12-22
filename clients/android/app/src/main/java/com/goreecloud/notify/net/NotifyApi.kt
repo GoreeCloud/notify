@@ -3,7 +3,6 @@ package com.goreecloud.notify.net
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -51,7 +50,8 @@ interface AlertServer {
     fun confirm(device: UUID, alert: UUID, generation: Long): Boolean
 }
 
-/** Notify REST API v1. Blocking calls; use from a background thread. */
+/** Notify REST API v1. Blocking calls; use from a background thread. The token function returns null when
+ *  the person has to sign in, and may itself fail to reach Identity. */
 class NotifyApi(private val server: ServerAddress, private val token: () -> String?) : AlertServer {
 
     override fun register(device: UUID, name: String) {
@@ -150,7 +150,7 @@ class NotifyApi(private val server: ServerAddress, private val token: () -> Stri
                 connection.outputStream.use { it.write(bytes) }
             }
             if (connection.responseCode !in 200..201) throw refusal(connection)
-            return parse(connection.inputStream.use { bounded(it, MAX_BODY) })
+            return parse(connection.inputStream.use { it.readText(MAX_BODY) })
         } finally {
             connection.disconnect()
         }
@@ -158,7 +158,7 @@ class NotifyApi(private val server: ServerAddress, private val token: () -> Stri
 
     private fun refusal(connection: HttpURLConnection): RefusedException {
         val code = try {
-            connection.errorStream?.use { JSONObject(bounded(it, 4096)).optString("error") }
+            connection.errorStream?.use { JSONObject(it.readText(4096)).optString("error") }
         } catch (_: JSONException) {
             null
         }
@@ -179,17 +179,6 @@ class NotifyApi(private val server: ServerAddress, private val token: () -> Stri
         /** The server shows a sign of life every 25 seconds. Two missing ones mean a dead connection. */
         const val READ_STREAM_MS = 60_000
         const val MAX_BODY = 8 * 1024 * 1024
-
-        fun bounded(input: java.io.InputStream, limit: Int): String {
-            val out = ByteArrayOutputStream()
-            val chunk = ByteArray(8192)
-            while (true) {
-                val count = input.read(chunk)
-                if (count < 0) return out.toString("UTF-8")
-                out.write(chunk, 0, count)
-                if (out.size() > limit) throw IOException("Response too large")
-            }
-        }
 
         fun parse(text: String): JSONObject = read { JSONObject(text) }
 

@@ -27,7 +27,7 @@ with zipfile.ZipFile(apk) as package:
     network = aapt("xmltree", "--file", "res/xml/network_security.xml") if "res/xml/network_security.xml" in package.namelist() else ""
 for forbidden in (b"com/google/firebase", b"com/google/android/gms", b"org/unifiedpush"):
     assert forbidden not in code, f"Found {forbidden.decode()}"
-strings = aapt("strings")
-assert "Test access token" not in strings, "The test sign-in is in the release build"
-assert "domain" not in network or "10.0.2.2" not in network, "The test server is in the release build"
-print("PASS release app: expected permissions only, no backups, no push service, no test sign-in")
+assert "cleartextTrafficPermitted=false" in network, "Unencrypted connections are allowed"
+assert "certificates" not in network and "debug-overrides" not in network, "The release build trusts added certificates"
+assert "com.goreecloud.notify.dev" not in manifest, "The development sign-in address is in the release build"
+print("PASS release app: expected permissions only, no backups, no push service, encrypted connections and built-in trust only")

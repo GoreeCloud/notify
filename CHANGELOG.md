@@ -54,3 +54,6 @@ Notify can now check GoreeCloud Identity access tokens, asks Identity about each
 
 ## Development increment — Android app
 Native app that receives alerts over its own connection, with inbox, sources, devices and settings. Tested on emulators against the real server, worker and database. A release build cannot sign in until Identity supports apps. No publication or physical phone test.
+
+## Development increment — sign-in for the Android app
+The app signs in through GoreeCloud Identity in the phone's browser, renews its access by itself and ends it on sign-out. The server tells apps where to sign in. Replaces the pasted test token. Tested on emulators against a throwaway Identity engine. The app's registration at Identity is not approved yet.

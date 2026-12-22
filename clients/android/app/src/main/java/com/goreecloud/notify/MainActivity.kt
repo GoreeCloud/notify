@@ -20,7 +20,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) opened = alertIn(intent)
+        if (savedInstanceState == null) {
+            opened = alertIn(intent)
+            finishSignIn(intent)
+        }
         val still = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         setContent {
             GoreeCloudExpressiveTheme(customAccent = androidx.compose.ui.graphics.Color(getColor(R.color.brand)), reduceMotion = still) {
@@ -37,6 +40,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         alertIn(intent)?.let { opened = it }
+        finishSignIn(intent)
+    }
+
+    private fun finishSignIn(intent: Intent) {
+        if (intent.action == SIGNED_IN) intent.data?.let(notify.signIn::finish)
     }
 
     private fun alertIn(intent: Intent): UUID? = try {
@@ -47,5 +55,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ALERT = "alert"
+        const val SIGNED_IN = "signed-in"
     }
 }

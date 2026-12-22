@@ -1,19 +1,30 @@
 #!/usr/bin/env bash
 # Runs the Android app against the server from serve.sh. Needs one running emulator, chosen
 # with ANDROID_SERIAL, and APKs built with :app:assembleDebug :app:assembleDebugAndroidTest.
-# Usage: bash tests/android/serve.sh 18080 bash tests/android/e2e.sh OUTPUT_DIRECTORY
+# Usage: bash tests/android/serve.sh 18080 18443 bash tests/android/e2e.sh OUTPUT_DIRECTORY
 set -euo pipefail
 out=$1; mkdir -p "$out"
 [[ "${ANDROID_SERIAL:?}" == emulator-* ]] || { echo 'Only for emulators: this erases the app.'; exit 1; }
 apk="$(dirname "$0")/../../clients/android/app/build/outputs/apk"
 app=com.goreecloud.notify.dev
-token() { python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$NOTIFY_TOKENS" "$1"; }
+config() { python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$NOTIFY_CONFIG" "$1"; }
+# The emulator trusts the throwaway certificates, as a person would by installing one. Needs root,
+# which emulator images without the Play Store allow.
+adb root >/dev/null; adb wait-for-device
+name="$(openssl x509 -noout -subject_hash_old -in "$NOTIFY_CA").0"
+adb push "$NOTIFY_CA" "/data/local/tmp/$name" >/dev/null
+adb shell "mkdir -p /data/misc/user/0/cacerts-added && cp /data/local/tmp/$name /data/misc/user/0/cacerts-added/ && chown -R system:system /data/misc/user/0/cacerts-added && chmod 755 /data/misc/user/0/cacerts-added && chmod 644 /data/misc/user/0/cacerts-added/$name && restorecon -R /data/misc/user/0/cacerts-added"
+# The browser's own welcome screens are not part of this test.
+adb shell pm list packages | tr -d '\r' | grep -qx package:com.android.chrome
+adb shell "echo '_ --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line && chmod 644 /data/local/tmp/chrome-command-line"
+adb shell am set-debug-app --persistent com.android.chrome
 adb uninstall "$app" >/dev/null 2>&1 || true
 adb install -r "$apk/debug/app-debug.apk" >/dev/null
 adb install -r "$apk/androidTest/debug/app-debug-androidTest.apk" >/dev/null
 run() {
  local log="$out/$1.txt"; shift
- adb shell am instrument -w -e port "$NOTIFY_PORT" -e owner "$(token owner)" -e publisher "$(token publisher)" "$@" \
+ adb shell am instrument -w -e port "$NOTIFY_PORT" -e identityPort "$IDENTITY_PORT" -e publisherSecret "$(config publisherSecret)" \
+  -e password "$(config password)" -e person "$(config owner)" -e appRecord "$(config appRecord)" -e adminPassword "$(config adminPassword)" "$@" \
   "$app.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' > "$log"
  grep -v 'INSTRUMENTATION_STATUS' "$log" | tail -25
  # An app that crashes still ends with exit code 0, so read the result itself.
@@ -43,8 +54,9 @@ done
 [[ "$started" == 1 ]] || { echo 'FAILED the receiver did not start after a restart'; exit 1; }
 echo 'PASS the receiver started by itself after a restart'
 # Publish from this computer: opening the app or a test would hide a receiver that never came back.
-curl -fsS -o /dev/null -X POST "http://127.0.0.1:$NOTIFY_PORT/v1/notifications" -H "Idempotency-Key: restart" -H 'Content-Type: application/json' \
- --config <(printf 'header = "Authorization: Bearer %s"\n' "$(token publisher)") --data '{"topic":"alerts/front-door","payload":{"title":"After restart"}}'
+bearer=$(curl -fsS --cacert "$NOTIFY_CA" "https://localhost:$IDENTITY_PORT/realms/family/protocol/openid-connect/token" --data @<(printf 'grant_type=client_credentials&scope=notify.events.publish&client_id=fixture-publisher&client_secret=%s' "$(config publisherSecret)") | python3 -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
+curl -fsS --cacert "$NOTIFY_CA" -o /dev/null -X POST "https://localhost:$NOTIFY_PORT/v1/notifications" -H "Idempotency-Key: restart" -H 'Content-Type: application/json' \
+ --config <(printf 'header = "Authorization: Bearer %s"\n' "$bearer") --data '{"topic":"alerts/front-door","payload":{"title":"After restart"}}'
 shown=0
 for i in {1..45}; do
  if adb shell dumpsys notification --noredact | grep -q 'After restart'; then shown=1; break; fi

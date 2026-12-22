@@ -14,9 +14,8 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import com.goreecloud.notify.net.NotifyApi
-import com.goreecloud.notify.net.ServerAddress
 import com.goreecloud.notify.receive.ReceiverState
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,8 +29,8 @@ import java.util.UUID
 import java.util.regex.Pattern
 
 /**
- * The app on a device against a real Notify server with its database and worker, started by
- * tests/android/serve.sh. Run through tests/android/e2e.sh; skipped without its arguments.
+ * The app on a device against a real Notify server with its database and worker, and a real
+ * Identity engine, all started by tests/android/serve.sh. Run through tests/android/e2e.sh; skipped without its arguments.
  */
 @RunWith(AndroidJUnit4::class)
 class EndToEndTest {
@@ -39,7 +38,9 @@ class EndToEndTest {
     private val arguments = InstrumentationRegistry.getArguments()
     private val app = instrumentation.targetContext.applicationContext as NotifyApp
     private val device = UiDevice.getInstance(instrumentation)
-    private val server = "http://10.0.2.2:${arguments.getString("port")}"
+    private val address = "10.0.2.2:${arguments.getString("port")}"
+    private val server = "https://$address"
+    private val identity = "https://10.0.2.2:${arguments.getString("identityPort")}"
     private val manager = app.getSystemService(NotificationManager::class.java)
 
     private fun argument(name: String): String {
@@ -48,17 +49,38 @@ class EndToEndTest {
         return value!!
     }
 
+    private fun ask(method: String, url: String, bearer: String? = null, type: String = "application/json", body: String? = null, expected: Int = 200): String {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.requestMethod = method
+        bearer?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+        if (url.endsWith("/v1/notifications")) connection.setRequestProperty("Idempotency-Key", UUID.randomUUID().toString())
+        if (body != null) {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", type)
+            connection.outputStream.use { it.write(body.toByteArray()) }
+        }
+        assertEquals("$method $url", expected, connection.responseCode)
+        return if (expected == 204) "" else connection.inputStream.reader().readText()
+    }
+
+    private fun token(realm: String, form: String) = JSONObject(
+        ask("POST", "$identity/realms/$realm/protocol/openid-connect/token", type = "application/x-www-form-urlencoded", body = form),
+    ).getString("access_token")
+
     private fun publish(title: String, body: String, level: String = "info"): UUID {
-        val connection = URL("$server/v1/notifications").openConnection() as HttpURLConnection
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.setRequestProperty("Authorization", "Bearer ${argument("publisher")}")
-        connection.setRequestProperty("Content-Type", "application/json")
-        connection.setRequestProperty("Idempotency-Key", UUID.randomUUID().toString())
+        val bearer = token("family", "grant_type=client_credentials&scope=notify.events.publish&client_id=fixture-publisher&client_secret=${argument("publisherSecret")}")
         val content = JSONObject().put("title", title).put("body", body).put("level", level).put("camera", "Front")
-        connection.outputStream.use { it.write(JSONObject().put("topic", "alerts/front-door").put("payload", content).toString().toByteArray()) }
-        assertEquals(201, connection.responseCode)
-        return UUID.fromString(JSONObject(connection.inputStream.reader().readText()).getString("eventId"))
+        val event = JSONObject().put("topic", "alerts/front-door").put("payload", content)
+        return UUID.fromString(JSONObject(ask("POST", "$server/v1/notifications", bearer, body = event.toString(), expected = 201)).getString("eventId"))
+    }
+
+    /** What an administrator or the person would do about a lost phone. */
+    private fun endSignInAtIdentity() {
+        val admin = token("master", "grant_type=password&client_id=admin-cli&username=admin&password=${argument("adminPassword")}")
+        val sessions = JSONArray(ask("GET", "$identity/admin/realms/family/users/${argument("person")}/offline-sessions/${argument("appRecord")}", admin))
+        assertTrue(sessions.length() > 0)
+        for (i in 0 until sessions.length())
+            ask("DELETE", "$identity/admin/realms/family/sessions/${sessions.getJSONObject(i).getString("id")}?isOffline=true", admin, expected = 204)
     }
 
     private fun <T : Any> waitFor(what: String, seconds: Int = 20, find: () -> T?): T {
@@ -106,14 +128,25 @@ class EndToEndTest {
         }
     }
 
+    /** Fills in Identity's own page in the browser. Skipped when the browser is still signed in. */
+    private fun passwordPage() {
+        waitFor("Identity's page or the app", 60) { true.takeIf { app.state.value == ReceiverState.Connected || device.hasObject(By.res("password")) } }
+        if (app.state.value == ReceiverState.Connected) return
+        shot("identity")
+        device.findObject(By.res("username"))?.takeIf { it.isEnabled && it.className.endsWith("EditText") }?.text = "alex"
+        see(By.res("password"), "password").text = argument("password")
+        see(By.res("kc-login"), "sign-in button").click()
+    }
+
     private fun signIn() {
         launch()
-        see(By.res("address"), "address").text = server
+        see(By.res("address"), "address").text = address
         see(By.res("name"), "name").text = "Test phone"
-        see(By.res("token"), "token").text = argument("owner")
         shot("setup")
-        see(By.res("connect").enabled(true), "connect").click()
+        see(By.res("sign-in").enabled(true), "sign-in").click()
+        passwordPage()
         state(ReceiverState.Connected)
+        see("No alerts yet")
         if (Build.VERSION.SDK_INT >= 33 && !manager.areNotificationsEnabled()) {
             see("Turn on").click()
             val allow = By.res(Pattern.compile(".*:id/permission_allow_button"))
@@ -136,10 +169,23 @@ class EndToEndTest {
         shot("sources")
     }
 
+    /** Leaving the browser without signing in must not leave the app stuck. */
+    private fun cancelSignIn() {
+        launch()
+        see(By.res("address"), "address").text = address
+        see(By.res("sign-in").enabled(true), "sign-in").click()
+        see(By.res("password"), "Identity's page")
+        launch()
+        see("Cancel").click()
+        see(By.res("sign-in").enabled(true), "sign-in again")
+        assertTrue(app.session.pending == null && !app.session.active)
+    }
+
     @Test fun alertsReachThePhone() {
-        val owner = NotifyApi(ServerAddress.parse(server, true)!!) { argument("owner") }
+        cancelSignIn()
         signIn()
-        see("No alerts yet")
+        val owner = app.api()!!
+        val firstRefresh = app.session.grant!!.refreshToken
         shot("inbox-empty")
         val unwanted = publish("Not chosen", "This source is still off")
         turnOnFrontDoor()
@@ -219,6 +265,20 @@ class EndToEndTest {
         }
         shell("cmd uimode night no")
 
+        // The sign-in ends at Identity: receiving stops and says why. The same person continues where they were.
+        waitFor("the sign-in was renewed by itself", 90) { true.takeIf { app.session.grant?.refreshToken != firstRefresh } }
+        val phone = app.session.device
+        endSignInAtIdentity()
+        state(ReceiverState.SignedOut, 120)
+        see("Sign in again")
+        shot("signed-out")
+        see("Sign in again").click()
+        passwordPage()
+        state(ReceiverState.Connected)
+        assertEquals(phone, app.session.device)
+        assertTrue(app.alerts.newest().size >= 5)
+        waitFor("alerts after signing in again") { notice(publish("Signed in again", "Still the same phone")) }
+
         // Removed from somewhere else: it stops, says so, and can start again.
         owner.remove(owner.devices().single().id)
         state(ReceiverState.DeviceRemoved)
@@ -227,7 +287,7 @@ class EndToEndTest {
         }
         see("Set up again").click()
         see("Connect to your server")
-        assertTrue(app.alerts.newest().isEmpty() && app.session.token == null)
+        assertTrue(app.alerts.newest().isEmpty() && app.session.grant == null)
     }
 
     /** Sets up the restart check. tests/android/e2e.sh does the rest from outside, because a test run stops the app. */

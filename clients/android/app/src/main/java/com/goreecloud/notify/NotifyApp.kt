@@ -10,20 +10,29 @@ import com.goreecloud.notify.net.RefusedException
 import com.goreecloud.notify.receive.Announcer
 import com.goreecloud.notify.receive.ReceiverService
 import com.goreecloud.notify.receive.ReceiverState
+import com.goreecloud.notify.signin.Access
+import com.goreecloud.notify.signin.IdentityClient
+import com.goreecloud.notify.signin.SignInFlow
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.IOException
+import java.net.URI
 
 class NotifyApp : Application() {
-    val session by lazy { Session(this, SignIn.LOCAL_TEST_SERVER) }
+    val session by lazy { Session(this) }
+    val identity by lazy { IdentityClient(URI("$packageName:/signed-in"), System::currentTimeMillis) }
+    val access by lazy { Access(session, identity::renew, System::currentTimeMillis) }
+    val signIn by lazy { SignInFlow(this, MainScope()) }
     val alerts by lazy { AlertStore(this) }
     val announcer by lazy { Announcer(this) }
     val state = MutableStateFlow(ReceiverState.Off)
 
-    fun api(): NotifyApi? = session.server?.let { NotifyApi(it, session::token) }
+    fun api(): NotifyApi? = session.server?.let { NotifyApi(it, access::token) }
 
     /**
-     * Leaves the server. The device is removed there first, so nothing waits for a phone that
-     * will not come back. Not for the main thread. False when the server could not be told; this phone is cleared anyway.
+     * Leaves the server and ends the sign-in at Identity. The device is removed first, so nothing
+     * waits for a phone that will not come back. This phone is cleared in any case. False when one
+     * of the two could not be told. Not for the main thread.
      */
     fun signOut(): Boolean {
         ReceiverService.stopAndWait(this)
@@ -35,10 +44,16 @@ class NotifyApp : Application() {
         } catch (_: IOException) {
             false
         }
+        val ended = try {
+            session.grant?.let(identity::revoke)
+            true
+        } catch (_: IOException) {
+            false
+        }
         session.end()
         alerts.erase()
         announcer.clear()
-        return told
+        return told && ended
     }
 }
 

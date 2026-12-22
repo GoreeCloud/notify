@@ -35,11 +35,16 @@ If Identity cannot answer, the call is refused with 503. Signing keys are kept f
 
 The log names the reason for a refusal. It never holds a token or a secret. `AddNotifyIdentity` also turns off ASP.NET Core's request log (`Microsoft.AspNetCore.Hosting.Diagnostics`), because it writes full addresses, and a client could wrongly put its token in one. A host or proxy with its own request log must leave out the query part.
 
+## How an app finds Identity
+
+`MapNotifySignInMetadata` publishes `/.well-known/oauth-protected-resource` ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)): this server's address, its one issuer and the permissions above. People then only type the Notify address. It is open to everyone and holds nothing personal. The [Android app](ANDROID.md) uses it.
+
 ## Host setup
 
 1. Call `AccessTokenVerifier.ConnectAsync` with the issuer, the `notify-api` secret and the caller list. None has a default. Supply the secret from a secret store.
 2. Pass the result to `AddNotifyIdentity`, and `AccessTokenAuthentication.Scheme` to `IssuerStreamAuthorizer`.
-3. Dispose the verifier after the host stops.
+3. Call `MapNotifySignInMetadata` with the address that people type and the same issuer.
+4. Dispose the verifier after the host stops.
 
 ## Limits
 

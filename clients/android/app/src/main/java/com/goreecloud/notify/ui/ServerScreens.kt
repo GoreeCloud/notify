@@ -212,6 +212,12 @@ fun SettingsScreen(app: NotifyApp, onLeave: (Boolean) -> Unit) {
             Text(stringResource(R.string.server), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(app.session.server?.url.orEmpty(), style = MaterialTheme.typography.bodyLarge)
         }
+        app.session.account?.let { account ->
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Text(stringResource(R.string.account), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(account, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
         GoreeExpressiveButton(stringResource(R.string.sign_out), { leaving = true }, variant = GoreeButtonVariant.Outline, enabled = !busy)
     }
     if (leaving) Confirm(stringResource(R.string.sign_out_title), stringResource(R.string.sign_out_text), stringResource(R.string.sign_out), { leaving = false }) {
