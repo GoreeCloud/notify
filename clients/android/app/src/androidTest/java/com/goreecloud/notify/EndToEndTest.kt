@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -25,6 +26,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.regex.Pattern
 
 /**
  * The app on a device against a real Notify server with its database and worker, started by
@@ -61,7 +63,11 @@ class EndToEndTest {
     private fun <T : Any> waitFor(what: String, seconds: Int = 20, find: () -> T?): T {
         val end = System.currentTimeMillis() + seconds * 1000
         while (System.currentTimeMillis() < end) {
-            find()?.let { return it }
+            try {
+                find()?.let { return it }
+            } catch (_: StaleObjectException) {
+                // The screen changed while it was being read.
+            }
             Thread.sleep(200)
         }
         shot("failure")
@@ -78,7 +84,17 @@ class EndToEndTest {
     private fun notice(id: UUID): StatusBarNotification? = manager.activeNotifications.firstOrNull { it.tag == id.toString() }
     private fun shell(command: String) = device.executeShellCommand(command)
     private fun shot(name: String) = device.takeScreenshot(File(app.getExternalFilesDir(null), "$name.png"))
-    private fun tab(name: String) = see(By.text(name).clickable(false), name).let { (it.parent ?: it).click() }
+
+    /** The lowest match: a tab below its screen's title, or a dialog's button below the list. */
+    private fun lowest(text: String): UiObject2 = see(text).let { device.findObjects(By.text(text)).maxBy { it.visibleBounds.top } }
+    private fun tab(name: String) = lowest(name).click()
+
+    /** A switch and its label are one element or nested ones, depending on the Android version. */
+    private fun switch(label: String): UiObject2 = generateSequence(see(label)) { it.parent }.first { it.isCheckable }
+    private fun network(state: String) {
+        shell("svc wifi $state")
+        shell("svc data $state")
+    }
 
     private fun launch() {
         app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
@@ -91,12 +107,11 @@ class EndToEndTest {
         see(By.res("name"), "name").text = "Test phone"
         see(By.res("token"), "token").text = argument("owner")
         shot("setup")
-        device.pressBack() // closes the keyboard
-        see(By.res("connect"), "connect").click()
+        see(By.res("connect").enabled(true), "connect").click()
         state(ReceiverState.Connected)
         if (Build.VERSION.SDK_INT >= 33 && !manager.areNotificationsEnabled()) {
             see("Turn on").click()
-            see(By.text("Allow"), "Android's question").click()
+            see(By.res(Pattern.compile(".*:id/permission_allow_button")), "Android's question").click()
         }
         waitFor("notifications allowed") { true.takeIf { manager.areNotificationsEnabled() } }
     }
@@ -104,9 +119,8 @@ class EndToEndTest {
     private fun turnOnFrontDoor() {
         tab("Sources")
         see("Stream Fixture")
-        val row = see(By.checkable(true).hasDescendant(By.text("Alerts, front door")), "front door switch")
-        if (!row.isChecked) row.click()
-        see(By.checked(true).hasDescendant(By.text("Alerts, front door")), "front door turned on")
+        if (!switch("Alerts, front door").isChecked) switch("Alerts, front door").click()
+        waitFor("front door turned on") { true.takeIf { switch("Alerts, front door").isChecked } }
         shot("sources")
     }
 
@@ -140,11 +154,11 @@ class EndToEndTest {
         shell("wm dismiss-keyguard")
 
         // After losing the network.
-        shell("cmd connectivity airplane-mode enable")
+        network("disable")
         state(ReceiverState.Waiting, 90)
-        shell("cmd connectivity airplane-mode disable")
+        network("enable")
         state(ReceiverState.Connected, 90)
-        val back = publish("Back online", "After airplane mode", "critical")
+        val back = publish("Back online", "After losing the network", "critical")
         waitFor("notification after reconnecting") { notice(back) }
 
         // Published while receiving is off, delivered afterwards.
@@ -152,11 +166,11 @@ class EndToEndTest {
         tab("Settings")
         see("Test phone")
         shot("settings")
-        see(By.checkable(true).hasDescendant(By.text("Receive alerts on this phone")), "receive switch").click()
+        switch("Receive alerts on this phone").click()
         state(ReceiverState.Off)
         waitFor("server noticed") { true.takeIf { owner.devices().none { it.connected } } }
         val missed = publish("While paused", "Sent while this phone was not receiving")
-        see(By.checkable(true).hasDescendant(By.text("Receive alerts on this phone")), "receive switch").click()
+        switch("Receive alerts on this phone").click()
         waitFor("missed alert") { notice(missed) }
 
         // The inbox, the alert, and another device.
@@ -164,7 +178,7 @@ class EndToEndTest {
         see("Someone is at the door")
         shot("inbox")
         see("Back online").click()
-        see("After airplane mode")
+        see("After losing the network")
         see("camera")
         shot("alert")
         waitFor("opening clears the notification") { true.takeIf { notice(back) == null } }
@@ -177,7 +191,7 @@ class EndToEndTest {
         see("Remove").click()
         see("Remove Kitchen tablet?")
         shot("remove")
-        device.findObjects(By.text("Remove")).last().click()
+        tab("Remove")
         waitFor("tablet removed") { true.takeIf { owner.devices().none { it.id == tablet } } }
 
         shell("cmd uimode night yes")

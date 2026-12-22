@@ -60,6 +60,6 @@ Needs JDK 21, Gradle 9.4.1 and Android platform 37.1.
     gradle -p clients/android :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
     ANDROID_SERIAL=emulator-5554 bash tests/android/serve.sh 18080 bash tests/android/e2e.sh /tmp/evidence
 
-The second command starts a disposable server with its worker and database, and runs the app against it on an emulator. It covers delivery, deep sleep, airplane mode, pausing, removal and a restart. It erases the development app on that emulator.
+The second command starts a disposable server with its worker and database, and runs the app against it on an emulator. It covers delivery, deep sleep, losing the network, pausing, removal and a restart. It erases the development app on that emulator.
 
 The UI module in `vendor/gc-ui` is an unchanged copy; `verify.py` checks it. Icons come from Keyline (MIT, `licenses/keyline.txt`), and the bell from GoreeCloud/brand-assets.
