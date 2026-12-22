@@ -29,6 +29,7 @@ print("INSERT INTO notify_access.read_grant(role_oid,role_name,tenant,recipient,
 print("INSERT INTO notify_access.worker_grant(role_oid,role_name,tenant,active) SELECT oid,rolname,'00000000-0000-0000-0000-000000000400',true FROM pg_roles WHERE rolname='fixture_secure_worker';")
 print("INSERT INTO notify_access.publish_grant(role_oid,role_name,tenant,recipient,topic,publisher,active,consent) SELECT oid,rolname,'00000000-0000-0000-0000-000000000600','00000000-0000-0000-0000-000000000601',topic,'00000000-0000-0000-0000-000000000602',true,true FROM pg_roles CROSS JOIN (VALUES ('alerts/delivery'),('alerts/held')) v(topic) WHERE rolname='fixture_secure_publisher';")
 print("INSERT INTO notify_access.worker_grant(role_oid,role_name,tenant,active) SELECT oid,rolname,'00000000-0000-0000-0000-000000000600',true FROM pg_roles WHERE rolname='fixture_secure_worker';")
+print("INSERT INTO notify_access.delivery_consent(tenant,recipient,publisher,topic,enabled,allow_since) VALUES('00000000-0000-0000-0000-000000000400','00000000-0000-0000-0000-000000000401','00000000-0000-0000-0000-000000000402','alerts/security',true,clock_timestamp());")
 print("INSERT INTO notify_access.delivery_consent(tenant,recipient,publisher,topic,enabled,allow_since) VALUES('00000000-0000-0000-0000-000000000600','00000000-0000-0000-0000-000000000601','00000000-0000-0000-0000-000000000602','alerts/delivery',true,clock_timestamp());")
 PY
 # Replace HBA only in disposable fixture. Local owner remains available via Unix socket.

@@ -14,4 +14,4 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 
 - Storage host configuration uses SecureConnection with explicit operator-owned endpoint, CA and scoped login; do not use test-only trust settings outside the disposable fixture. Never log connection strings or secret material. The adapter fixture includes TLS/SCRAM qualification and point-in-time role admission checks.
 
-- Review docs/DELIVERY.md for consent-aware claim/preparation. Run both PostgreSQL fixtures. Never treat publication consent, identifier-only claim or synthetic acknowledgement as provider delivery authorization. No provider I/O without current consent and a qualified worker/provider contract.
+- Review docs/DELIVERY.md for consent-aware claim/preparation. Run both PostgreSQL fixtures. ClaimDeliveryAsync is the only claim path; do not reintroduce a claim that skips consent. Never treat publication consent or synthetic acknowledgement as provider delivery authorization. No provider I/O without current consent and a qualified worker/provider contract.

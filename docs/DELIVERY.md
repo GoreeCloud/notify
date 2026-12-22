@@ -1,6 +1,6 @@
 # Consent-gated delivery foundation
 
-Original MIT development increment. Migration 004 follows 001–003 and creates an empty private delivery-consent table and two restricted worker functions. It does not create users, provider credentials, subscriptions, actual consents, or a network sender. Existing events and outbox rows are preserved. No live migration has been applied.
+Original MIT development increment. Migrations 004 and 005 follow 001–003. Migration 004 creates an empty private delivery-consent table and two restricted worker functions. It does not create users, provider credentials, subscriptions, actual consents, or a network sender. Existing events and outbox rows are preserved. No live migration has been applied.
 
 ## Admission contract
 
@@ -11,7 +11,14 @@ Delivery consent is distinct from publication authorization and inbox replay. A 
 - Consent revocation and preparation are transaction-ordered. If revocation commits first, no payload is released; if preparation wins, already handed-off bytes cannot be recalled. Network I/O must remain outside the database transaction. This is not instantaneous cancellation of a previously admitted provider operation. The future sender must minimize the handoff window, recheck immediately before provider I/O, use bounded timeouts and provider idempotency, and handle ambiguous outcomes honestly.
 - The new content wrapper does not disclose secrets in its ToString representation; callers must still avoid explicit serialization/logging of payloads. Prepared content stays in trusted worker memory, not diagnostic logs.
 
-The existing identifier-only ClaimAsync and FinishAsync remain for backward-compatible foundation checks. They do not establish delivery consent or successful provider delivery. The legacy claim can still reserve an unconsented event and spend attempts; a future delivery worker must exclusively use ClaimDeliveryAsync. A migration/activation review must restrict or remove legacy worker entry points before enabling provider delivery and establish a reviewed disposition for held/expired jobs. Existing finish is a trusted worker acknowledgement, not independent evidence that a provider accepted anything. Current consent gate is publisher/topic/stream specific, not channel/device specific; future subscription and device-level rules, consent management, delivery-time policy and privacy review are required before external delivery.
+Migration 005-retire-legacy-claim.sql removes the older identifier-only claim, and ClaimAsync is removed from the adapter. ClaimDeliveryAsync is the only claim path. The old path ignored consent: a worker could spend all five attempts on an event the recipient had never consented to and leave it dead, so later consent could not deliver it. The fixture reproduces that before applying 005.
+
+- 005 drops notify_access.claim without CASCADE, so an unexpected dependent object blocks the whole migration for review. It also revokes the raw notify.claim from the definer owner. The raw function remains for the disposable storage fixture and database administrator only.
+- No outbox row is changed. A lease taken before the migration can still be finished by its owner or expire normally. Events already dead from the old path are not revived; an administrator must review those separately.
+- Order: stop workers that call the old claim, apply 005, then start workers on ClaimDeliveryAsync. An old worker left running fails on every claim and cannot reserve events.
+- Reversal: recreate notify_access.claim from 002-access.sql with its owner, PUBLIC revocation and worker grant, and grant notify.claim to notify_access_owner. That reopens the consent bypass, so use it only with delivery stopped.
+
+Held events stay pending indefinitely until consent covers them. Retention, expiry and the cost of scanning a large held backlog are not addressed yet. Existing finish is a trusted worker acknowledgement, not independent evidence that a provider accepted anything. Current consent gate is publisher/topic/stream specific, not channel/device specific; future subscription and device-level rules, consent management, delivery-time policy and privacy review are required before external delivery.
 
 ## Verification
 

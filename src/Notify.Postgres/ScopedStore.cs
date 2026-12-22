@@ -130,20 +130,8 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
         }, ct);
     }
 
-    public Task<DeliveryLease?> ClaimAsync(Guid tenant, int seconds, CancellationToken ct = default)
-    {
-        Require(tenant != Guid.Empty && seconds is >= 5 and <= 300);
-        return Execute<DeliveryLease?>(async () =>
-        {
-            await using var cmd = Command("SELECT recipient,event_id,generation,attempts FROM notify_access.claim($1,$2)",
-                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Integer, seconds));
-            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-            return await reader.ReadAsync(ct).ConfigureAwait(false)
-                ? new DeliveryLease(reader.GetGuid(0), reader.GetGuid(1), reader.GetInt64(2), reader.GetInt32(3)) : null;
-        }, ct);
-    }
-
-    /// <summary>Delivery-specific claim: missing or disabled consent leaves the event pending.</summary>
+    /// <summary>The only claim path. Missing or disabled consent leaves the event pending with
+    /// its retry budget intact.</summary>
     public Task<DeliveryLease?> ClaimDeliveryAsync(Guid tenant, int seconds, CancellationToken ct = default)
     {
         Require(tenant != Guid.Empty && seconds is >= 5 and <= 300);

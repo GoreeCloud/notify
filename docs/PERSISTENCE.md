@@ -23,4 +23,4 @@ The separate migration 002-access.sql adds restricted capability groups and scop
 
 Migration 003-invariants.sql requires payload container depth <=32 and no worker identity on a non-leased outbox row. It preserves event records and retry/generation metadata; incompatible old payloads block the transaction. The fixture verifies both migration refusal/rollback and valid-data upgrade. Apply only after qualified backup and migration review. See ADAPTER.md.
 
-Migration 004-delivery-consent.sql development candidate adds private explicit delivery-consent grants and restricted claim/preparation wrappers; no existing data is deleted or converted into consent. See DELIVERY.md for scope, legacy claim limitations and transactional revocation semantics. No live migration.
+Migration 004-delivery-consent.sql development candidate adds private explicit delivery-consent grants and restricted claim/preparation wrappers; no existing data is deleted or converted into consent. Migration 005-retire-legacy-claim.sql removes the identifier-only claim wrapper and changes no rows. See DELIVERY.md for scope, upgrade order and transactional revocation semantics. No live migration.
