@@ -7,14 +7,20 @@ using GoreeCloud.Notify;
 namespace GoreeCloud.Notify.Postgres;
 
 public sealed record Publication(Guid EventId, long Sequence, bool Created);
-public sealed record NotificationEvent(Guid EventId, long Sequence, string Topic, JsonElement Payload, DateTime CreatedUtc);
+public sealed record NotificationEvent(Guid EventId, long Sequence, string Topic, JsonElement Payload, DateTime CreatedUtc,
+    Guid Publisher, string? PublisherName);
 public sealed record DeliveryLease(Guid Recipient, Guid EventId, long Generation, int Attempts);
 public sealed record PreparedDelivery(string Topic, JsonElement Payload, DateTime CreatedUtc)
 {
     // Avoid accidentally logging notification content via record interpolation.
     public override string ToString() => "PreparedDelivery { content redacted }";
 }
-public enum StoreFailure { Denied, Invalid, Conflict, Unavailable, Unexpected }
+/// <summary>One publisher and topic the recipient can decide about. PublisherName is null when the
+/// operator has not named the publisher; consent cannot be granted until they do.</summary>
+public sealed record ConsentSource(Guid Publisher, string? PublisherName, string Topic, bool Enabled,
+    DateTime? AllowSinceUtc, bool CanEnable);
+public sealed record ConsentChange(string? PublisherName, bool Enabled, DateTime? AllowSinceUtc, bool Changed);
+public enum StoreFailure { Denied, Invalid, Conflict, Unavailable, Unexpected, NotFound }
 
 /// <summary>Public-safe error category. Never retains SQL, payload, connection string or server error detail.</summary>
 public sealed class StoreException(StoreFailure failure) : Exception("Notify store operation failed: " + failure)
@@ -84,6 +90,7 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
                 "42501" => StoreFailure.Denied,
                 "22023" or "23514" or "22P02" or "22021" or "22P05" or "22003" => StoreFailure.Invalid,
                 "23505" => StoreFailure.Conflict,
+                "P0002" => StoreFailure.NotFound,
                 "57014" or "40001" or "40P01" or "55P03" => StoreFailure.Unavailable,
                 _ when e.SqlState.StartsWith("08", StringComparison.Ordinal) => StoreFailure.Unavailable,
                 _ => StoreFailure.Unexpected
@@ -117,16 +124,58 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
         Require(after >= 0 && limit is >= 1 and <= 100);
         return Execute<IReadOnlyList<NotificationEvent>>(async () =>
         {
-            await using var cmd = Command("SELECT event_id,seq,topic,payload,created_at FROM notify_access.replay($1,$2,$3,$4)",
+            await using var cmd = Command("SELECT event_id,seq,topic,payload,created_at,publisher,publisher_name FROM notify_access.replay($1,$2,$3,$4)",
                 (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Bigint, after), (NpgsqlDbType.Integer, limit));
             await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             var events = new List<NotificationEvent>(limit);
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
             {
                 using var json = JsonDocument.Parse(reader.GetString(3), PayloadOptions);
-                events.Add(new(reader.GetGuid(0), reader.GetInt64(1), reader.GetString(2), json.RootElement.Clone(), reader.GetDateTime(4)));
+                events.Add(new(reader.GetGuid(0), reader.GetInt64(1), reader.GetString(2), json.RootElement.Clone(), reader.GetDateTime(4),
+                    reader.GetGuid(5), reader.IsDBNull(6) ? null : reader.GetString(6)));
             }
             return events;
+        }, ct);
+    }
+
+    /// <summary>Publishers and topics this recipient can decide about. The cursor is the last
+    /// publisher and topic of the previous page; pass both or neither.</summary>
+    public Task<IReadOnlyList<ConsentSource>> ListConsentAsync(Guid tenant, Guid recipient, Guid? afterPublisher,
+        string? afterTopic, int limit, CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        Require(limit is >= 1 and <= 100 && afterPublisher.HasValue == afterTopic is not null);
+        Require(afterTopic is null || (afterTopic.Length <= 255 && !afterTopic.Contains('\0') && ByteCount(afterTopic) <= 255));
+        return Execute<IReadOnlyList<ConsentSource>>(async () =>
+        {
+            await using var cmd = Command("SELECT publisher,publisher_name,topic,enabled,allow_since,can_enable FROM notify_access.list_delivery_consent($1,$2,$3,$4,$5)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, (object?)afterPublisher ?? DBNull.Value),
+                (NpgsqlDbType.Text, (object?)afterTopic ?? DBNull.Value), (NpgsqlDbType.Integer, limit));
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            var sources = new List<ConsentSource>(limit);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                sources.Add(new(reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetString(2),
+                    reader.GetBoolean(3), reader.IsDBNull(4) ? null : reader.GetDateTime(4), reader.GetBoolean(5)));
+            return sources;
+        }, ct);
+    }
+
+    /// <summary>Grant or revoke delivery consent. Granting covers events from now on only.
+    /// NotFound means the publisher is unknown, withdrawn or unnamed.</summary>
+    public Task<ConsentChange> SetConsentAsync(Guid tenant, Guid recipient, Guid publisher, string topic, bool enabled,
+        CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        Require(publisher != Guid.Empty && Routing.IsValid(topic));
+        return Execute(async () =>
+        {
+            await using var cmd = Command("SELECT publisher_name,enabled,allow_since,changed FROM notify_access.set_delivery_consent($1,$2,$3,$4,$5)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, publisher),
+                (NpgsqlDbType.Text, topic), (NpgsqlDbType.Boolean, enabled));
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false)) throw new StoreException(StoreFailure.Unexpected);
+            return new ConsentChange(reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetBoolean(1),
+                reader.IsDBNull(2) ? null : reader.GetDateTime(2), reader.GetBoolean(3));
         }, ct);
     }
 

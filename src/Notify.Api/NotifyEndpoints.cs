@@ -10,7 +10,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace GoreeCloud.Notify.Api;
 
-public enum StreamOperation { Publish, Replay }
+public enum StreamOperation { Publish, Replay, ManageConsent }
 public sealed record StreamBinding(Guid Tenant, Guid Recipient, ScopedStore Store);
 
 /// <summary>Trusted host boundary. Bind verified issuer/subject and operation to one scoped
@@ -36,11 +36,13 @@ public static class NotifyEndpoints
     /// a trusted authorizer and security middleware. Missing policy fails closed.</summary>
     public static RouteGroupBuilder MapNotifyV1(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/v1/notifications");
+        var group = endpoints.MapGroup("/v1");
         group.RequireAuthorization(Policy);
         group.RequireAuthorization(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
-        group.MapPost("", Publish);
-        group.MapGet("", Replay);
+        group.MapPost("/notifications", Publish);
+        group.MapGet("/notifications", Replay);
+        group.MapGet("/delivery-consents", ListConsent);
+        group.MapPut("/delivery-consents", SetConsent);
         return group;
     }
 
@@ -69,6 +71,7 @@ public static class NotifyEndpoints
                 StoreFailure.Invalid => Error(400, "invalid_request"),
                 StoreFailure.Conflict => Error(409, "idempotency_conflict"),
                 StoreFailure.Unavailable => Error(503, "unavailable"),
+                StoreFailure.NotFound => Error(404, "consent_source_unavailable"),
                 _ => Error(500, "internal_error")
             };
         }
@@ -82,32 +85,39 @@ public static class NotifyEndpoints
         catch (Exception) { return Error(500, "internal_error"); }
     }
 
+    /// <summary>Bounded strict JSON body shared by all write endpoints. Exactly one value is null.</summary>
+    private static async Task<(JsonDocument? Document, IResult? Error)> ReadBody(HttpRequest request, CancellationToken ct)
+    {
+        if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var media) ||
+            !string.Equals(media.MediaType.Value, "application/json", StringComparison.OrdinalIgnoreCase) ||
+            (media.Charset.HasValue && !string.Equals(media.Charset.Value?.Trim('"'), "utf-8", StringComparison.OrdinalIgnoreCase)) ||
+            request.Headers.ContainsKey("Content-Encoding"))
+            return (null, Error(415, "unsupported_media_type"));
+        if (request.ContentLength > MaxBodyBytes) return (null, Error(413, "body_too_large"));
+        // Bounded even for chunked requests or absent Content-Length.
+        var bytes = new byte[MaxBodyBytes + 1];
+        int used = 0;
+        while (used < bytes.Length)
+        {
+            int n = await request.Body.ReadAsync(bytes.AsMemory(used), ct);
+            if (n == 0) break;
+            used += n;
+        }
+        if (used > MaxBodyBytes) return (null, Error(413, "body_too_large"));
+        return (JsonDocument.Parse(bytes.AsMemory(0, used), JsonOptions), null);
+    }
+
     private static Task<IResult> Publish(HttpContext context, IStreamAuthorizer authorizer)
         => WithBinding(context, authorizer, StreamOperation.Publish, async (binding, ct) =>
         {
             var request = context.Request;
             if (request.Query.Count != 0) return Error(400, "invalid_request");
-            if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var media) ||
-                !string.Equals(media.MediaType.Value, "application/json", StringComparison.OrdinalIgnoreCase) ||
-                (media.Charset.HasValue && !string.Equals(media.Charset.Value?.Trim('"'), "utf-8", StringComparison.OrdinalIgnoreCase)) ||
-                request.Headers.ContainsKey("Content-Encoding"))
-                return Error(415, "unsupported_media_type");
-            if (request.ContentLength > MaxBodyBytes) return Error(413, "body_too_large");
             if (!request.Headers.TryGetValue("Idempotency-Key", out var keys) || keys.Count != 1 ||
                 string.IsNullOrEmpty(keys[0]) || keys[0]!.Length > 128)
                 return Error(400, "invalid_request");
-
-            // Bounded even for chunked requests or absent Content-Length.
-            var bytes = new byte[MaxBodyBytes + 1];
-            int used = 0;
-            while (used < bytes.Length)
-            {
-                int n = await request.Body.ReadAsync(bytes.AsMemory(used), ct);
-                if (n == 0) break;
-                used += n;
-            }
-            if (used > MaxBodyBytes) return Error(413, "body_too_large");
-            using var document = JsonDocument.Parse(bytes.AsMemory(0, used), JsonOptions);
+            var (document, error) = await ReadBody(request, ct);
+            if (document is null) return error!;
+            using var owned = document;
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 2 ||
                 !root.TryGetProperty("topic", out var topic) || topic.ValueKind != JsonValueKind.String ||
@@ -115,7 +125,7 @@ public static class NotifyEndpoints
                 return Error(400, "invalid_request");
 
             var result = await binding.Store.PublishAsync(binding.Tenant, binding.Recipient,
-                keys[0]!, topic.GetString()!, payload, ct);
+                keys[0]!, Text(topic), payload, ct);
             return Results.Json(new { eventId = result.EventId, sequence = result.Sequence, created = result.Created },
                 statusCode: result.Created ? 201 : 200);
         });
@@ -134,19 +144,79 @@ public static class NotifyEndpoints
                 (cursor.Count != 1 || !Digits(cursor[0]) ||
                  !long.TryParse(cursor[0], NumberStyles.None, CultureInfo.InvariantCulture, out after)))
                 return Error(400, "invalid_request");
-            if (request.Query.TryGetValue("limit", out var page) &&
-                (page.Count != 1 || !Digits(page[0]) ||
-                 !int.TryParse(page[0], NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit is < 1 or > 100))
-                return Error(400, "invalid_request");
+            if (!Limit(request, ref limit)) return Error(400, "invalid_request");
 
             var events = await binding.Store.ReplayAsync(binding.Tenant, binding.Recipient, after, limit, ct);
             return Results.Json(new
             {
                 events = events.Select(e => new { eventId = e.EventId, sequence = e.Sequence,
-                    topic = e.Topic, payload = e.Payload, createdUtc = e.CreatedUtc }),
+                    topic = e.Topic, payload = e.Payload, createdUtc = e.CreatedUtc,
+                    publisher = new { id = e.Publisher, name = e.PublisherName } }),
                 nextCursor = events.Count == 0 ? after : events[^1].Sequence
             });
         });
+
+    private static Task<IResult> ListConsent(HttpContext context, IStreamAuthorizer authorizer)
+        => WithBinding(context, authorizer, StreamOperation.ManageConsent, async (binding, ct) =>
+        {
+            var request = context.Request;
+            if (request.ContentLength > 0 || request.Headers.ContainsKey("Transfer-Encoding") ||
+                request.Query.Keys.Any(k => k is not ("afterPublisher" or "afterTopic" or "limit")))
+                return Error(400, "invalid_request");
+            int limit = 20;
+            Guid? publisher = null;
+            string? topic = null;
+            if (!Limit(request, ref limit)) return Error(400, "invalid_request");
+            if (request.Query.TryGetValue("afterPublisher", out var id))
+            {
+                if (id.Count != 1 || !Guid.TryParseExact(id[0], "D", out var parsed)) return Error(400, "invalid_request");
+                publisher = parsed;
+            }
+            if (request.Query.TryGetValue("afterTopic", out var name))
+            {
+                if (name.Count != 1 || string.IsNullOrEmpty(name[0])) return Error(400, "invalid_request");
+                topic = name[0];
+            }
+            // The adapter rejects a cursor with only one half.
+            var sources = await binding.Store.ListConsentAsync(binding.Tenant, binding.Recipient, publisher, topic, limit, ct);
+            return Results.Json(new
+            {
+                consents = sources.Select(s => new { publisher = new { id = s.Publisher, name = s.PublisherName },
+                    topic = s.Topic, enabled = s.Enabled, allowSinceUtc = s.AllowSinceUtc, canEnable = s.CanEnable }),
+                nextCursor = sources.Count < limit ? null : new { afterPublisher = sources[^1].Publisher, afterTopic = sources[^1].Topic }
+            });
+        });
+
+    private static Task<IResult> SetConsent(HttpContext context, IStreamAuthorizer authorizer)
+        => WithBinding(context, authorizer, StreamOperation.ManageConsent, async (binding, ct) =>
+        {
+            if (context.Request.Query.Count != 0) return Error(400, "invalid_request");
+            var (document, error) = await ReadBody(context.Request, ct);
+            if (document is null) return error!;
+            using var owned = document;
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 3 ||
+                !root.TryGetProperty("publisher", out var publisher) || publisher.ValueKind != JsonValueKind.String ||
+                !Guid.TryParseExact(Text(publisher), "D", out var id) ||
+                !root.TryGetProperty("topic", out var topic) || topic.ValueKind != JsonValueKind.String ||
+                !root.TryGetProperty("enabled", out var enabled) || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return Error(400, "invalid_request");
+            var change = await binding.Store.SetConsentAsync(binding.Tenant, binding.Recipient, id,
+                Text(topic), enabled.GetBoolean(), ct);
+            return Results.Json(new { publisher = new { id, name = change.PublisherName }, topic = Text(topic),
+                enabled = change.Enabled, allowSinceUtc = change.AllowSinceUtc, changed = change.Changed });
+        });
+
+    /// <summary>Escapes that are not valid text (such as a lone surrogate) are caller errors.</summary>
+    private static string Text(JsonElement value)
+    {
+        try { return value.GetString()!; }
+        catch (InvalidOperationException) { throw new JsonException(); }
+    }
+
+    private static bool Limit(HttpRequest request, ref int limit) => !request.Query.TryGetValue("limit", out var page) ||
+        (page.Count == 1 && Digits(page[0]) &&
+         int.TryParse(page[0], NumberStyles.None, CultureInfo.InvariantCulture, out limit) && limit is >= 1 and <= 100);
 
     private static bool Digits(string? value) => value is { Length: > 0 and <= 19 } &&
         value.All(char.IsAsciiDigit);

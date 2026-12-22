@@ -29,4 +29,4 @@ The secure connection factory enforces explicit operator-owned database configur
 
 The [REST API v1 development module](docs/API.md) implements publication and scoped cursor replay using ASP.NET Core and the secure storage adapter. It has no production executable host or default authentication; actual Identity integration remains an activation gate.
 
-The [consent-gated delivery foundation](docs/DELIVERY.md) adds opt-in worker claim and payload preparation to the durable outbox. This candidate has no external sender, device enrollment or consent-management API.
+The [consent-gated delivery foundation](docs/DELIVERY.md) adds opt-in worker claim and payload preparation to the durable outbox. It has no external sender or device enrollment. [Recipient consent management](docs/CONSENT.md) lets authorized recipients grant and revoke delivery per named publisher and topic.

@@ -9,11 +9,13 @@ Both endpoints require the host-registered Notify.AuthenticatedAccessToken polic
 | Method | Route | Contract |
 | --- | --- | --- |
 | POST | /v1/notifications | Idempotency-Key header, application/json UTF-8, exactly topic and object payload; returns 201 created or 200 identical repeat, eventId, sequence and created |
-| GET | /v1/notifications?after=0&limit=20 | Exclusive nonnegative numeric cursor, 1–100 page limit, defaults 0/20; events and nextCursor; empty page preserves cursor |
+| GET | /v1/notifications?after=0&limit=20 | Exclusive nonnegative numeric cursor, 1–100 page limit, defaults 0/20; events (each with publisher id and name) and nextCursor; empty page preserves cursor |
 
 Publication rejects query fields, duplicate JSON properties (including escaped equivalent names), unexpected fields, unsupported media/content encoding, missing key, malformed JSON and bodies above 20 KiB even without Content-Length. Existing adapter enforces the 16 KiB payload and 32-container depth bounds, exact topic and key constraints. The outer JSON parser allows the envelope plus the permitted payload depth. Replay rejects body framing, unknown query fields, repeated parameters, negative or overflowing cursor and invalid page size. Neither endpoint accepts tenant, recipient or publisher identity as input. Untrusted headers cannot supply authorization. Both endpoints set Cache-Control: no-store on handler responses. Host must also apply no-store to authentication/error responses and disable sensitive logging and unwanted cross-origin access.
 
 Sanitized errors: 400 invalid_request, 401 unauthorized (authentication policy may supply its own empty response), 403 forbidden, 409 idempotency_conflict, 413 body_too_large, 415 unsupported_media_type, 503 unavailable, 500 internal_error. The operation uses a linked request cancellation token and 15-second cooperative budget; disconnect or timeout after dispatch does not establish rollback. Retry only identical publication key and payload. No automatic retry. Host-wide rate limits, request header limits, connection caps, concurrency and denial-of-service qualification are still required.
+
+Consent endpoints are described in [CONSENT.md](CONSENT.md).
 
 ## Evidence and activation gate
 

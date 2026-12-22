@@ -34,10 +34,13 @@ internal static class HttpFixture
             "fixture_secure_reader", password, ca, StorageCapability.Recipient, 2);
         await using var unmapped = await SecureConnection.OpenAdmittedAsync("localhost", 5432, "notify_fixture",
             "fixture_secure_unmapped", password, ca, StorageCapability.Publisher, 2);
+        await using var manage = await SecureConnection.OpenAdmittedAsync("localhost", 5432, "notify_fixture",
+            "fixture_secure_manager", password, ca, StorageCapability.Recipient, 2);
         var entries = new List<StreamGrant>
         {
             new("publisher", StreamOperation.Publish, Tenant, Recipient, pub),
             new("recipient", StreamOperation.Replay, Tenant, Recipient, read),
+            new("recipient", StreamOperation.ManageConsent, Tenant, Recipient, manage),
             new("wrong-scope", StreamOperation.Publish, Guid.Parse("00000000-0000-0000-0000-000000000999"), Recipient, unmapped)
         };
         var authorizer = new IssuerStreamAuthorizer(Issuer, Scheme, entries);
@@ -141,6 +144,7 @@ internal static class HttpFixture
             var items = page.RootElement.GetProperty("events");
             Check(replay.StatusCode == HttpStatusCode.OK && replay.Headers.CacheControl?.NoStore == true &&
                 items.GetArrayLength() == 1 && items[0].GetProperty("eventId").GetGuid() == eventId &&
+                items[0].GetProperty("publisher").GetProperty("name").GetString() == "Fixture Security" &&
                 page.RootElement.GetProperty("nextCursor").GetInt64() == 2, "scoped HTTP replay, cursor and no-store");
             using var empty = await Send(HttpMethod.Get, path+"?after=2&limit=1", readToken);
             using var emptyPage = JsonDocument.Parse(await empty.Content.ReadAsStringAsync());
@@ -152,14 +156,77 @@ internal static class HttpFixture
             await Expect(HttpStatusCode.BadRequest, HttpMethod.Get, path+"?after=9223372036854775808", readToken, null, "cursor overflow rejected");
             await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, path, pubToken,
                 """{"topic":"alerts/security","payload":[]}""", "non-object payload rejected");
+            await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, path, pubToken,
+                """{"topic":"\ud800","payload":{}}""", "invalid text escape in topic is a caller error");
             using var chunk = await Send(HttpMethod.Post, path, pubToken, body, key: "http-chunked", chunked: true);
             Check(chunk.StatusCode == HttpStatusCode.Created, "valid chunked request accepted");
             using var finalReplay = await Send(HttpMethod.Get, path+"?after=2&limit=1", readToken);
             using var finalPage = JsonDocument.Parse(await finalReplay.Content.ReadAsStringAsync());
             Check(finalPage.RootElement.GetProperty("nextCursor").GetInt64() == 3, "invalid requests caused no sequence gaps");
+            await ConsentAsync();
             Console.WriteLine($"HTTP_API_FIXTURE_PASSED {checks} checks");
         }
         finally { await app.StopAsync(); }
+
+        async Task ConsentAsync()
+        {
+            const string consents = "/v1/delivery-consents";
+            const string publisher = "00000000-0000-0000-0000-000000000402";
+            string Change(bool enabled, string id = publisher, string topic = "alerts/security") =>
+                JsonSerializer.Serialize(new { publisher = id, topic, enabled });
+            async Task<JsonElement> Json(HttpMethod method, string url, string? json, HttpStatusCode code, string label)
+            {
+                using var response = await Send(method, url, readToken, json, key: null);
+                using var parsed = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Check(response.StatusCode == code && response.Headers.CacheControl?.NoStore == true, label);
+                return parsed.RootElement.Clone();
+            }
+            async Task Bad(string? json, string label, string url = consents, HttpMethod? method = null)
+                => await Expect(HttpStatusCode.BadRequest, method ?? HttpMethod.Put, url, readToken, json, label);
+            await Expect(HttpStatusCode.Unauthorized, HttpMethod.Get, consents, null, null, "anonymous consent list denied");
+            await Expect(HttpStatusCode.Unauthorized, HttpMethod.Put, consents, null, Change(true), "anonymous consent change denied");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Put, consents, pubToken, Change(true), "publisher cannot grant itself consent");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Get, consents, pubToken, null, "publisher cannot list consent");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Put, consents, foreignToken, Change(true), "foreign issuer cannot change consent");
+            var all = await Json(HttpMethod.Get, consents, null, HttpStatusCode.OK, "consent list, no-store");
+            var list = all.GetProperty("consents");
+            Check(list.GetArrayLength() == 2 && all.GetProperty("nextCursor").ValueKind == JsonValueKind.Null &&
+                list[0].GetProperty("publisher").GetProperty("name").GetString() == "Fixture Security" &&
+                list[0].GetProperty("enabled").GetBoolean() && list[0].GetProperty("canEnable").GetBoolean(), "consent list names the publisher");
+            Check(list[1].GetProperty("publisher").GetProperty("name").ValueKind == JsonValueKind.Null &&
+                !list[1].GetProperty("canEnable").GetBoolean() && !list[1].GetProperty("enabled").GetBoolean(), "unnamed publisher cannot be enabled");
+            var one = await Json(HttpMethod.Get, consents + "?limit=1", null, HttpStatusCode.OK, "consent page");
+            var cursor = one.GetProperty("nextCursor");
+            var rest = await Json(HttpMethod.Get, consents + "?limit=1&afterPublisher=" + cursor.GetProperty("afterPublisher").GetString() +
+                "&afterTopic=" + Uri.EscapeDataString(cursor.GetProperty("afterTopic").GetString()!), null, HttpStatusCode.OK, "consent next page");
+            Check(rest.GetProperty("consents")[0].GetProperty("topic").GetString() == "alerts/unnamed", "consent cursor advances");
+            var off = await Json(HttpMethod.Put, consents, Change(false), HttpStatusCode.OK, "consent revoked over HTTP");
+            Check(!off.GetProperty("enabled").GetBoolean() && off.GetProperty("changed").GetBoolean() &&
+                off.GetProperty("allowSinceUtc").ValueKind == JsonValueKind.Null, "revocation reported");
+            var on = await Json(HttpMethod.Put, consents, Change(true), HttpStatusCode.OK, "consent granted over HTTP");
+            Check(on.GetProperty("enabled").GetBoolean() && on.GetProperty("changed").GetBoolean() &&
+                on.GetProperty("publisher").GetProperty("name").GetString() == "Fixture Security" &&
+                Math.Abs((DateTime.UtcNow - on.GetProperty("allowSinceUtc").GetDateTime()).TotalMinutes) < 5, "grant starts now");
+            var again = await Json(HttpMethod.Put, consents, Change(true), HttpStatusCode.OK, "repeated grant accepted");
+            Check(!again.GetProperty("changed").GetBoolean() && again.GetProperty("allowSinceUtc").GetDateTime() ==
+                on.GetProperty("allowSinceUtc").GetDateTime(), "repeated grant keeps its start time");
+            var unnamed = await Json(HttpMethod.Put, consents, Change(true, "00000000-0000-0000-0000-000000000403", "alerts/unnamed"),
+                HttpStatusCode.NotFound, "unnamed publisher refused");
+            var unknown = await Json(HttpMethod.Put, consents, Change(true, "00000000-0000-0000-0000-000000000499"),
+                HttpStatusCode.NotFound, "unknown publisher refused");
+            Check(unnamed.GetRawText() == unknown.GetRawText(), "refusals are indistinguishable");
+            await Bad(Change(true, topic: "alerts//security"), "consent topic validated");
+            await Bad("""{"publisher":"00000000-0000-0000-0000-000000000402","topic":"\ud800","enabled":true}""", "invalid text escape in consent topic");
+            await Bad(Change(true, "not-a-guid"), "consent publisher validated");
+            await Bad("""{"publisher":"00000000-0000-0000-0000-000000000402","topic":"alerts/security","enabled":"true"}""", "consent flag must be boolean");
+            await Bad("""{"publisher":"00000000-0000-0000-0000-000000000402","topic":"alerts/security","enabled":true,"recipient":"x"}""", "consent scope field rejected");
+            await Bad("""{"publisher":"00000000-0000-0000-0000-000000000402","topic":"alerts/security","enabled":false,"en\u0061bled":true}""", "duplicate consent flag rejected");
+            await Bad(Change(true), "consent scope query rejected", consents + "?recipient=x");
+            await Bad(null, "half consent cursor rejected", consents + "?afterTopic=alerts", HttpMethod.Get);
+            await Bad(null, "consent page bound", consents + "?limit=0", HttpMethod.Get);
+            await Expect(HttpStatusCode.RequestEntityTooLarge, HttpMethod.Put, consents, readToken, new string('x', 20481), "oversized consent body");
+            await Expect(HttpStatusCode.UnsupportedMediaType, HttpMethod.Put, consents, readToken, Change(true), "consent media type", type: "text/plain");
+        }
     }
 
     private sealed class ChunkedContent(string body) : HttpContent
