@@ -71,7 +71,8 @@ internal static class ConnectedFixture
             var pass = worker.RunOnceAsync(default);
             var item = await Next(phone);
             Check(item?.EventId == waiting && item.Generation == 1, "offline event used no attempt and arrives on connecting");
-            Check(item!.Payload.GetProperty("message").GetString() == "synthetic device alert" && item.Topic == Topic, "content intact");
+            Check(item!.Payload.GetProperty("message").GetString() == "synthetic device alert" && item.Topic == Topic &&
+                item.Sequence == 1 && item.Publisher == Source && item.PublisherName == "Connected Fixture", "content, sequence and named publisher intact");
             Check(item.ToString() == "OutgoingDelivery { content redacted }", "content excluded from ToString");
             Check(!phone.Confirm(waiting, 2) && !phone.Confirm(Guid.NewGuid(), 1), "wrong event or generation not confirmed");
             using (var stranger = hub.Connect(Tenant, Home, Guid.NewGuid())!)
@@ -211,7 +212,7 @@ internal static class ConnectedFixture
         var reading = Task.Run(async () => { await foreach (var d in reader.ReadAllAsync(stop.Token)) reader.Confirm(d.EventId, d.Generation); });
         using var json = JsonDocument.Parse("{}");
         for (int i = 0; i < 20; i++)
-            if (await hub.SendAsync(new OutgoingDelivery(Tenant, Home, Guid.NewGuid(), 1, Topic, json.RootElement.Clone(), DateTime.UtcNow),
+            if (await hub.SendAsync(new OutgoingDelivery(Tenant, Home, Guid.NewGuid(), 1, Topic, json.RootElement.Clone(), DateTime.UtcNow, i + 1, Source, null),
                 TimeSpan.FromSeconds(5), default) != DeliveryOutcome.Confirmed) throw new Exception("FAIL mixed devices");
         check(await Ended(stuck), "a device that stops reading is dropped without blocking the others");
         await stop.CancelAsync();

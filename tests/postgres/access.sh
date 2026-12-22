@@ -105,4 +105,5 @@ echo 'POSTGRES_ACCESS_FIXTURE_PASSED'
 . tests/postgres/recipient-consent.sh
 . tests/postgres/connected-delivery.sh
 . tests/postgres/held-expiry.sh
+. tests/postgres/devices.sh
 . tests/postgres/recipient-deletion.sh

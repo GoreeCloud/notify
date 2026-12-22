@@ -46,6 +46,7 @@ internal static class ResolverFixture
         await Deny(combined, "multiple identities rejected");
         await Deny(Principal(), "publisher cannot replay", StreamOperation.Replay);
         await Deny(Principal(), "publisher cannot manage consent", StreamOperation.ManageConsent);
+        await Deny(Principal(), "publisher cannot use devices", StreamOperation.UseDevices);
         await Deny(Principal(), "publisher cannot delete", StreamOperation.DeleteEvents);
         await Deny(Principal(), "invalid operation", (StreamOperation)99);
         await Deny(Principal(subject: new string('a',257)), "oversize subject");

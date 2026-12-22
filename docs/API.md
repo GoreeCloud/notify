@@ -15,7 +15,7 @@ Publication rejects query fields, duplicate JSON properties (including escaped e
 
 Sanitized errors: 400 invalid_request, 401 unauthorized (authentication policy may supply its own empty response), 403 forbidden, 409 idempotency_conflict, 413 body_too_large, 415 unsupported_media_type, 503 unavailable, 500 internal_error. The operation uses a linked request cancellation token and 15-second cooperative budget; disconnect or timeout after dispatch does not establish rollback. Retry only identical publication key and payload. No automatic retry. Host-wide rate limits, request header limits, connection caps, concurrency and denial-of-service qualification are still required.
 
-Consent endpoints are described in [CONSENT.md](CONSENT.md), and deletion in [DELETION.md](DELETION.md).
+Consent endpoints are described in [CONSENT.md](CONSENT.md), deletion in [DELETION.md](DELETION.md) and device endpoints in [DEVICES.md](DEVICES.md).
 
 ## Evidence and activation gate
 
