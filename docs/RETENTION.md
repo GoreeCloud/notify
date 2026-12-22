@@ -1,6 +1,6 @@
 # Record retention
 
-Finished delivery records, old consent history and deletion records can be removed after fixed periods. Migration 011 follows 001–009. Number 010 is reserved for device endpoints, which this does not depend on.
+Finished delivery records, old consent history and deletion records can be removed after fixed periods. Migration 011 follows 001–010.
 
 **Nothing runs automatically.** An operator must grant the permission and schedule the calls.
 
@@ -41,4 +41,4 @@ To reverse, drop `purge_records` and revoke DELETE on the two record tables from
 
 ## Not included
 
-A scheduler, automatic inbox deletion, and removing a person's data when they leave.
+A scheduler, removing old device registrations (DEVICES.md), automatic inbox deletion, and removing a person's data when they leave.

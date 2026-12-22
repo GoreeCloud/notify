@@ -1,6 +1,6 @@
 # Delivery to connected devices
 
-Original MIT development increment: the `Notify.Delivery` library and migration `007-connected-delivery.sql`. It delivers consented events to the recipient's own devices over connections that those devices opened. No outside push service is involved. It is a library: there is no host, no listening address and no phone app yet, and nothing has been deployed.
+Original MIT development increment: the `Notify.Delivery` library and migration `007-connected-delivery.sql`. It delivers consented events to the recipient's own devices over connections that those devices opened. No outside push service is involved. The endpoints that devices use are in [DEVICES.md](DEVICES.md). There is no host or phone app yet, and nothing has been deployed.
 
 ## How it works
 
@@ -24,7 +24,7 @@ Original MIT development increment: the `Notify.Delivery` library and migration 
 
 - Ignore an event ID it has already shown. Delivery is at least once.
 - Confirm only after storing the event, using the event ID and generation it received.
-- Sort by creation time. Order is not guaranteed.
+- Sort by sequence. Order of arrival is not guaranteed.
 - After reconnecting, use replay to fetch anything it missed.
 
 ## Migration 007
@@ -37,9 +37,9 @@ Rollback: stop the workers, then drop both functions.
 
 - Connections are held in one process. Several hosts for the same tenant would each reach only their own devices.
 - New events are found by polling, every two seconds by default, and only while a device is connected.
-- Consent applies to a publisher and topic, and covers all of the recipient's own devices. There is no per-device choice, device registration or device revocation yet. An outside push provider needs its own consent and review.
+- Consent applies to a publisher and topic, and covers all of the recipient's own devices. There is no per-device choice yet. An outside push provider needs its own consent and review.
 - Limits: 8 devices per recipient, 1024 per hub by default, 16 queued events per device.
 
 ## Verification
 
-`bash tests/postgres/run.sh` covers the migration. `bash tests/postgres/run-adapter.sh` runs the worker and hub against PostgreSQL over verified TLS with synthetic devices in the same process. No network stream or physical device has been tested.
+`bash tests/postgres/run.sh` covers the migration. `bash tests/postgres/run-adapter.sh` runs the worker and hub against PostgreSQL over verified TLS with synthetic devices in the same process. The network stream has its own fixture; see DEVICES.md. No physical device has been tested.

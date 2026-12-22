@@ -131,7 +131,7 @@ public sealed class DeliveryWorker
         try
         {
             outcome = await channel.SendAsync(new OutgoingDelivery(tenant, lease.Recipient, lease.EventId, lease.Generation,
-                content.Topic, content.Payload, content.CreatedUtc), options.ConfirmTimeout, cancellationToken).ConfigureAwait(false);
+                content.Topic, content.Payload, content.CreatedUtc, content.Sequence, content.Publisher, content.PublisherName), options.ConfirmTimeout, cancellationToken).ConfigureAwait(false);
         }
         // The content may have left. Counting the attempt is the only safe reading, also for a
         // channel fault, whose details could contain content and are not passed on.

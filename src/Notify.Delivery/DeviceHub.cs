@@ -70,6 +70,21 @@ public sealed class DeviceHub : IDeliveryChannel
         connection.End();
     }
 
+    private DeviceConnection? Find(Guid tenant, Guid recipient, Guid device)
+    {
+        lock (gate) return connected.GetValueOrDefault((tenant, recipient))?.Find(d => d.Device == device);
+    }
+
+    public bool IsConnected(Guid tenant, Guid recipient, Guid device) => Find(tenant, recipient, device) is not null;
+
+    /// <summary>End a device's connection, for example because it was removed.</summary>
+    public void Disconnect(Guid tenant, Guid recipient, Guid device) => Find(tenant, recipient, device)?.Dispose();
+
+    /// <summary>Confirmation that arrived separately from the connection. Only a device that is
+    /// connected now can confirm.</summary>
+    public bool Confirm(Guid tenant, Guid recipient, Guid device, Guid eventId, long generation)
+        => Find(tenant, recipient, device)?.Confirm(eventId, generation) ?? false;
+
     internal bool Confirm(DeviceConnection connection, Guid eventId, long generation)
         => waiting.TryGetValue((connection.Tenant, connection.Recipient, eventId, generation), out var source) && source.TrySetResult(true);
 
@@ -152,6 +167,22 @@ public sealed class DeviceConnection : IDisposable
     {
         await foreach (var (delivery, deadline) in queue.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             if (Stopwatch.GetTimestamp() < deadline) yield return delivery;
+    }
+
+    /// <summary>The next event, or none when the wait ends first. Open is false once the
+    /// connection was replaced or dropped.</summary>
+    public async Task<(bool Open, OutgoingDelivery? Delivery)> NextAsync(TimeSpan wait, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(wait);
+        try
+        {
+            while (await queue.Reader.WaitToReadAsync(limit.Token).ConfigureAwait(false))
+                while (queue.Reader.TryRead(out var item))
+                    if (Stopwatch.GetTimestamp() < item.Deadline) return (true, item.Delivery);
+            return (false, null);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return (true, null); }
     }
 
     /// <summary>False when the event is not awaiting this recipient's confirmation, for example

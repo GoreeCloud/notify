@@ -298,6 +298,10 @@ internal sealed class FixtureAuth(IOptionsMonitor<AuthenticationSchemeOptions> o
         else if (subject == "duplicate-subject") { claims.Add(new("sub", "publisher")); claims.Add(new("sub", "publisher")); }
         else claims.Add(new("sub", subject == "foreign-issuer" ? "publisher" : subject));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, HttpFixture.Scheme));
-        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, HttpFixture.Scheme)));
+        // Like a token validator that reports when the access token ends.
+        var properties = new AuthenticationProperties();
+        if (Request.Headers.TryGetValue("X-Fixture-Token-Seconds", out var seconds))
+            properties.ExpiresUtc = DateTimeOffset.UtcNow.AddSeconds(int.Parse(seconds.ToString()));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, properties, HttpFixture.Scheme)));
     }
 }

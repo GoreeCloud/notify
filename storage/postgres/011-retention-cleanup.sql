@@ -1,5 +1,4 @@
--- Original GoreeCloud MIT source. Transactional migration after 001-009.
--- Number 010 is reserved for device endpoints; this migration does not depend on it.
+-- Original GoreeCloud MIT source. Transactional migration after 001-010.
 -- Enforces the founder-approved retention periods when an operator chooses to run it. This
 -- file deletes nothing, and nothing calls the new function by itself.
 BEGIN;

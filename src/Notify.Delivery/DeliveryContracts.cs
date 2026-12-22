@@ -6,7 +6,7 @@ namespace GoreeCloud.Notify.Delivery;
 /// <summary>One consented event for one recipient. EventId is stable across retries, so a
 /// device uses it to ignore repeats.</summary>
 public sealed record OutgoingDelivery(Guid Tenant, Guid Recipient, Guid EventId, long Generation, string Topic,
-    JsonElement Payload, DateTime CreatedUtc)
+    JsonElement Payload, DateTime CreatedUtc, long Sequence, Guid Publisher, string? PublisherName)
 {
     // Avoid accidentally logging notification content via record interpolation.
     public override string ToString() => "OutgoingDelivery { content redacted }";

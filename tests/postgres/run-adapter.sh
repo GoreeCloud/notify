@@ -40,6 +40,7 @@ psql < storage/postgres/006-recipient-consent.sql
 psql < storage/postgres/007-connected-delivery.sql
 psql < storage/postgres/008-held-expiry.sql
 psql < storage/postgres/009-recipient-deletion.sql
+psql < storage/postgres/010-devices.sql
 psql < storage/postgres/011-retention-cleanup.sql
 psql < tests/postgres/access-setup.sql
 psql < tests/postgres/delivery-setup.sql
