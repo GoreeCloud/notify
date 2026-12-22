@@ -1,11 +1,11 @@
 # Deleting notifications
 
-Recipients can permanently delete their own notifications. Migration 009 follows 001–006 and 008.
+Recipients can permanently delete their own notifications. Migration 009 follows 001–008.
 
 ## Rules
 
 - **Deletion is permanent.** There is no undo or trash. A client must ask before deleting, or offer its own short undo before it sends the request.
-- **It also stops delivery.** Pending delivery is cancelled in any state, even when a worker already holds the event. Content already handed to a worker or device cannot be recalled.
+- **It also stops delivery.** Pending delivery is cancelled in any state, even when a worker already holds the event. Content already handed to a worker or device cannot be recalled, but it is never sent again: the worker finds no delivery to record or retry.
 - **A publisher retry does not bring it back.** The publisher gets the normal answer for a repeated request and is not told about the deletion. Because the original is gone, a changed request under the same key gets that answer too, instead of a conflict.
 - **Only the recipient's own events.** Unknown, already deleted and other people's IDs are ignored, so repeating a request is safe. The answer counts actual deletions.
 - **Sequence numbers are never reused.** Replay skips the gap and existing cursors keep working.

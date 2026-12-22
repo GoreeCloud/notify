@@ -1,4 +1,4 @@
--- Original GoreeCloud MIT source. Transactional migration after 001-006 and 008.
+-- Original GoreeCloud MIT source. Transactional migration after 001-008.
 -- Lets an authorized recipient session permanently delete its own notifications.
 -- No existing event, outbox or consent row is changed, and nothing is deleted by this file.
 BEGIN;

@@ -194,7 +194,7 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
         }, ct);
     }
 
-    /// <summary>The only claim path. Missing or disabled consent leaves the event pending with
+    /// <summary>Claim for any recipient in the tenant. Missing or disabled consent leaves the event pending with
     /// its retry budget intact.</summary>
     public Task<DeliveryLease?> ClaimDeliveryAsync(Guid tenant, int seconds, CancellationToken ct = default)
     {
@@ -206,6 +206,37 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
             await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             return await reader.ReadAsync(ct).ConfigureAwait(false)
                 ? new DeliveryLease(reader.GetGuid(0), reader.GetGuid(1), reader.GetInt64(2), reader.GetInt32(3)) : null;
+        }, ct);
+    }
+
+    /// <summary>Claim only for the given recipients. A sender for connected devices uses this so
+    /// that events for offline devices keep their retry budget.</summary>
+    public Task<DeliveryLease?> ClaimDeliveryAsync(Guid tenant, int seconds, IReadOnlyCollection<Guid> recipients, CancellationToken ct = default)
+    {
+        Require(tenant != Guid.Empty && seconds is >= 5 and <= 300 && recipients is { Count: >= 1 and <= 256 });
+        var ids = recipients.ToArray();
+        Require(ids.Length is >= 1 and <= 256 && !ids.Contains(Guid.Empty));
+        return Execute<DeliveryLease?>(async () =>
+        {
+            await using var cmd = Command("SELECT recipient,event_id,generation,attempts FROM notify_access.claim_delivery($1,$2,$3)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Integer, seconds), (NpgsqlDbType.Array | NpgsqlDbType.Uuid, ids));
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            return await reader.ReadAsync(ct).ConfigureAwait(false)
+                ? new DeliveryLease(reader.GetGuid(0), reader.GetGuid(1), reader.GetInt64(2), reader.GetInt32(3)) : null;
+        }, ct);
+    }
+
+    /// <summary>Return a live owned lease and its attempt when nothing was handed to a device.
+    /// Never call this after any byte may have left; use FinishAsync for unknown outcomes.</summary>
+    public Task<bool> ReleaseDeliveryAsync(Guid tenant, Guid recipient, Guid eventId, long generation, CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        Require(eventId != Guid.Empty && generation > 0);
+        return Execute(async () =>
+        {
+            await using var cmd = Command("SELECT notify_access.release_delivery($1,$2,$3,$4)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, eventId), (NpgsqlDbType.Bigint, generation));
+            return (bool)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? throw new StoreException(StoreFailure.Unexpected));
         }, ct);
     }
 

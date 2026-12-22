@@ -52,6 +52,9 @@ gprep() { echo "SELECT payload->>'m' FROM notify_access.prepare_delivery('$gt','
 [[ "$(gdel "${one%%:*}")" == 1 ]]
 [[ -z "$(as_role fixture_worker_b "$(gprep "${one%%:*}")")" ]]
 [[ "$(as_role fixture_worker_b "SELECT notify_access.finish('$gt','$gr','${one%%:*}',1,true,0)")" == f ]]
+[[ "$(as_role fixture_worker_b "SELECT notify_access.finish('$gt','$gr','${one%%:*}',1,false,5)")" == f ]]
+[[ "$(as_role fixture_worker_b "SELECT notify_access.release_delivery('$gt','$gr','${one%%:*}',1)")" == f ]]
+[[ -z "$(as_role fixture_worker_b "SELECT * FROM notify_access.claim_delivery('$gt',30,ARRAY['$gr']::uuid[])")" ]]
 gone "${one%%:*}"
 race=$(gpub race); [[ "$(gclaim)" == "${race%%:*}:1" ]]
 as_role fixture_worker_b "BEGIN; $(gprep "${race%%:*}"); SELECT pg_sleep(2); COMMIT;" > "$tmp/g-admitted" & a=$!
