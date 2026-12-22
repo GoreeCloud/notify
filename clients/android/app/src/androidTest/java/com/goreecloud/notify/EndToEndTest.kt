@@ -3,6 +3,8 @@ package com.goreecloud.notify
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.os.Build
 import android.service.notification.StatusBarNotification
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -111,9 +113,16 @@ class EndToEndTest {
         state(ReceiverState.Connected)
         if (Build.VERSION.SDK_INT >= 33 && !manager.areNotificationsEnabled()) {
             see("Turn on").click()
-            see(By.res(Pattern.compile(".*:id/permission_allow_button")), "Android's question").click()
+            val allow = By.res(Pattern.compile(".*:id/permission_allow_button"))
+            see(allow, "the permission question")
+            // Android ignores a tap that comes too soon after the question appears.
+            waitFor("notifications allowed") {
+                device.findObject(allow)?.click()
+                Thread.sleep(500)
+                true.takeIf { manager.areNotificationsEnabled() }
+            }
         }
-        waitFor("notifications allowed") { true.takeIf { manager.areNotificationsEnabled() } }
+        assertTrue(manager.areNotificationsEnabled())
     }
 
     private fun turnOnFrontDoor() {
@@ -199,8 +208,12 @@ class EndToEndTest {
         shell("cmd uimode night yes")
         tab("Inbox")
         see("Someone is at the door")
-        Thread.sleep(1000)
-        shot("inbox-dark")
+        // Android 10 applies this only after a restart of the screen, so the picture is checked on newer versions.
+        if (Build.VERSION.SDK_INT >= 30) waitFor("dark appearance") {
+            shot("inbox-dark")
+            val corner = BitmapFactory.decodeFile(File(app.getExternalFilesDir(null), "inbox-dark.png").path).getPixel(20, device.displayHeight / 2)
+            true.takeIf { Color.luminance(corner) < 0.1f }
+        }
         shell("cmd uimode night no")
 
         // Removed from somewhere else: it stops, says so, and can start again.

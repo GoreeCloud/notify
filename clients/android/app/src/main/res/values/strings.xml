@@ -54,6 +54,7 @@
     <string name="level_warning">Warning</string>
     <string name="level_critical">Critical</string>
     <string name="source_and_time">%1$s, %2$s</string>
+    <string name="just_now">just now</string>
     <string name="no_text">This alert has no text.</string>
     <string name="details">Details</string>
 

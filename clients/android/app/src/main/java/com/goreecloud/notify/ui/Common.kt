@@ -58,8 +58,13 @@ fun explain(e: IOException): Int = when ((e as? RefusedException)?.refusal) {
     Refusal.DeviceRemoved, Refusal.Unexpected -> R.string.error_unexpected
 }
 
-fun ago(time: Instant): String =
-    DateUtils.getRelativeTimeSpanString(time.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+@Composable
+fun ago(time: Instant): String {
+    val now = System.currentTimeMillis()
+    // Also covers a server clock that runs slightly ahead.
+    return if (now - time.toEpochMilli() < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.just_now)
+    else DateUtils.getRelativeTimeSpanString(time.toEpochMilli(), now, DateUtils.MINUTE_IN_MILLIS).toString()
+}
 
 @Composable
 fun Glyph(@DrawableRes icon: Int, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, description: String? = null) =
