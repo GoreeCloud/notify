@@ -33,3 +33,6 @@ Breaking correction in the same candidate: migration 005 and the adapter remove 
 
 ## Development increment — recipient consent management
 Recipients with explicit permission can list named publishers and grant or revoke delivery per publisher and topic. Grants are never retroactive, and every change is recorded. Replay results now name the publisher, so NotificationEvent has two new fields and the adapter needs migration 006. Also fixed: an invalid text escape in a JSON topic returned 500 instead of 400.
+
+## Development candidate — delivery to connected devices
+Notify.Delivery library and migration 007: deliver consented events to the recipient's own connected devices, with device confirmation, a bounded retry schedule and no attempt spent while a device is offline. 37 isolated checks against PostgreSQL plus a SQL fixture. No package change, network endpoint, host, phone app or deployment.
