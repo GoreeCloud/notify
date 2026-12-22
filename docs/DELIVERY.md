@@ -18,7 +18,28 @@ Migration 005-retire-legacy-claim.sql removes the older identifier-only claim, a
 - Order: stop workers that call the old claim, apply 005, then start workers on ClaimDeliveryAsync. An old worker left running fails on every claim and cannot reserve events.
 - Reversal: recreate notify_access.claim from 002-access.sql with its owner, PUBLIC revocation and worker grant, and grant notify.claim to notify_access_owner. That reopens the consent bypass, so use it only with delivery stopped.
 
-Held events stay pending indefinitely until consent covers them. Retention, expiry and the cost of scanning a large held backlog are not addressed yet. Existing finish is a trusted worker acknowledgement, not independent evidence that a provider accepted anything. Current consent gate is publisher/topic/stream specific, not channel/device specific; future subscription and device-level rules, delivery-time policy and privacy review are required before external delivery.
+### Held-event expiry
+
+An event without covering consent waits as held. A recipient's later grant never covers earlier events (CONSENT.md), so old held events could only ever be delivered if an administrator backdated consent. Until then they slow every claim, including empty ones.
+
+Migration 008 adds `expire_held`, called through ExpireHeldAsync. (Number 007 is reserved for the device sender, which this does not depend on.) It moves held events older than a chosen age to the final `expired` state in batches of up to 1,000, oldest first.
+
+- **The inbox is unaffected.** Events stay readable through replay. Nothing is deleted.
+- **Consented events are never expired,** however old, so an outage cannot discard them.
+- **Abandoned leases are included.** If consent was revoked while a worker held an event, no later claim could pick it up and it stayed leased forever. Exhausted leases still belong to `reap`.
+- **Expiry is final.** Later consent, even backdated, does not bring an event back.
+- **The operator chooses the age,** from one hour to 365 days. There is no default. 24 hours is a reasonable start, leaving a day to correct a consent mistake as administrator.
+- **Nothing calls it yet.** The future delivery worker must run it on a schedule until a call returns less than its limit.
+
+Measured on one development machine with PostgreSQL 16, one recipient and an idle claim: about 287 ms with 100,000 held events, 41 ms with 10,000, 11 ms with 1,000 and 5 ms with none. Clearing 100,000 took 100 batches and under 6 seconds. Treat these as relative, not as capacity figures.
+
+008 changes no existing row, but rebuilding the state check briefly locks and scans the outbox. To reverse it, drop the function; the `expired` state must stay allowed while any row uses it.
+
+Dispatched, dead and expired outbox rows, inbox events and consent history still have no retention limit.
+
+### Current limits
+
+Existing finish is a trusted worker acknowledgement, not independent evidence that a provider accepted anything. Current consent gate is publisher/topic/stream specific, not channel/device specific; future subscription and device-level rules, delivery-time policy and privacy review are required before external delivery.
 
 ## Verification
 

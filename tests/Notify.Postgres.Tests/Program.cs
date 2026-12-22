@@ -159,6 +159,22 @@ await Regression(async () =>
     await using var query = owner.CreateCommand("SELECT state='dead' AND lease_actor IS NULL AND lease_actor_name IS NULL FROM notify.outbox WHERE tenant='00000000-0000-0000-0000-000000000777'");
     if (await query.ExecuteScalarAsync() is not true) throw new Exception("stale ownership");
 }, "dead lease ownership cleared");
+await Regression(async () =>
+{
+    var rt = Guid.Parse("00000000-0000-0000-0000-000000000777");
+    await Admin("SELECT * FROM notify.publish('00000000-0000-0000-0000-000000000777','00000000-0000-0000-0000-000000000101','00000000-0000-0000-0000-000000000102','held-test','alerts/held','{}')");
+    Check(await worker.ExpireHeldAsync(rt, TimeSpan.FromHours(1), 10) == 0, "recent held event kept");
+    await Admin("UPDATE notify.event SET created_at=clock_timestamp()-interval '2 days' WHERE idempotency_key='held-test'");
+    await Admin("UPDATE notify.outbox SET due_at=clock_timestamp()-interval '2 days' WHERE tenant='00000000-0000-0000-0000-000000000777' AND state='pending'");
+    Check(await worker.ExpireHeldAsync(rt, TimeSpan.FromDays(3), 10) == 0, "minimum age respected");
+    Check(await worker.ExpireHeldAsync(rt, TimeSpan.FromDays(1), 10) == 1, "old held event expired");
+    Check(await worker.ExpireHeldAsync(rt, TimeSpan.FromDays(1), 10) == 0, "expiry not repeated");
+    await Reject(() => publisher.ExpireHeldAsync(rt, TimeSpan.FromDays(1), 10), StoreFailure.Denied, "publisher cannot expire");
+    await Reject(() => worker.ExpireHeldAsync(other, TimeSpan.FromDays(1), 10), StoreFailure.Denied, "expiry wrong tenant");
+    await Reject(() => worker.ExpireHeldAsync(rt, TimeSpan.FromMinutes(59), 10), StoreFailure.Invalid, "expiry minimum age bound");
+    await Reject(() => worker.ExpireHeldAsync(rt, TimeSpan.MaxValue, 10), StoreFailure.Invalid, "expiry maximum age bound");
+    await Reject(() => worker.ExpireHeldAsync(rt, TimeSpan.FromDays(1), 1001), StoreFailure.Invalid, "expiry batch bound");
+}, "held event expiry");
 // Verify exact boundary and database enforcement even if a caller bypasses the adapter.
 using var boundary = JsonDocument.Parse("{\"value\":" + new string('[',31) + "0" + new string(']',31) + "}");
 var bounded = await publisher.PublishAsync(tenant, recipient, "depth-boundary", topic, boundary.RootElement);
