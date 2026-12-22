@@ -56,6 +56,12 @@ public static class NotifyEndpoints
         context.Response.Headers.CacheControl = "no-store";
         if (!context.User.Identities.Any(i => i.IsAuthenticated))
             return Error(401, "unauthorized");
+        // Before the authorizer, so no host can forget it.
+        if (!NotifyPermissions.Allows(context.User, operation))
+        {
+            context.Response.Headers.WWWAuthenticate = $"Bearer error=\"insufficient_scope\", scope=\"{NotifyPermissions.Required(operation).Scope}\"";
+            return Error(403, "insufficient_scope");
+        }
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         budget.CancelAfter(TimeSpan.FromSeconds(15));
         try

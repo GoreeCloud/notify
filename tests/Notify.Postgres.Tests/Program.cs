@@ -2,6 +2,9 @@ using System.Text.Json;
 using GoreeCloud.Notify.Postgres;
 using Npgsql;
 
+if (args is ["--identity"]) { await IdentityFixture.RunAsync(); return; }
+if (args is ["--engine-check"]) { await EngineCheck.RunAsync(); return; }
+if (args is ["--identity-api"]) { await IdentityApiFixture.RunAsync(); return; }
 if (args is ["--http-api"]) { await HttpFixture.RunAsync(); return; }
 if (args is ["--device-http"]) { await DeviceHttpFixture.RunAsync(); return; }
 if (args is ["--connected-delivery"]) { await ConnectedFixture.RunAsync(); return; }

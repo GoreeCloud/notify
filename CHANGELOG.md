@@ -48,3 +48,6 @@ Recipients with explicit permission can permanently delete their own notificatio
 
 ## Development increment — retention cleanup
 An explicitly permitted worker can remove finished delivery records, old consent history and deletion records after fixed periods, with a count-only mode. Inbox notifications are never removed and nothing runs automatically. Delivery records now store when they finished.
+
+## Development increment — access-token check and permissions
+Notify can now check GoreeCloud Identity access tokens, asks Identity about each one, and requires the approved permission and kind of caller for every operation. Identity being down refuses the call. No issuer, host, credential or deployment.
