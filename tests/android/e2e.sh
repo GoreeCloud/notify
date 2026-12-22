@@ -19,7 +19,11 @@ run() {
  # An app that crashes still ends with exit code 0, so read the result itself.
  grep -Eq '^OK \([1-9][0-9]* tests?\)' "$log"
 }
-pull() { adb pull "/sdcard/Android/data/$app/files" "$out" >/dev/null 2>&1 || true; }
+pull() {
+ adb pull "/sdcard/Android/data/$app/files" "$out" >/dev/null 2>&1 || true
+ # Starts, crashes and freezes only. The app itself writes no log.
+ adb logcat -d -s ActivityTaskManager:I ActivityManager:I AndroidRuntime:E 2>/dev/null | grep -i 'notify\|anr\|crash\|FATAL' > "$out/phone-log.txt" || true
+}
 trap pull EXIT
 t=com.goreecloud.notify.EndToEndTest
 run storage -e class com.goreecloud.notify.StorageTest

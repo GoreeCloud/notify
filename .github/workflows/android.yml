@@ -80,6 +80,10 @@ jobs:
           done
           [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]
           adb shell settings put secure show_ime_with_hard_keyboard 0
+          # Other apps that are slow on a shared computer must not cover the screen.
+          adb shell settings put global hide_error_dialogs 1
+          for i in $(seq 1 30); do adb shell dumpsys activity activities | grep -qi 'ResumedActivity.*launcher' && break; sleep 2; done
+          sleep 10
           bash tests/android/serve.sh 18080 bash tests/android/e2e.sh "$RUNNER_TEMP/evidence"
       - name: Screenshots and test output, synthetic data only
         if: always()

@@ -2,7 +2,6 @@ package com.goreecloud.notify
 
 import android.app.Notification
 import android.app.NotificationManager
-import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
@@ -99,8 +98,12 @@ class EndToEndTest {
     }
 
     private fun launch() {
-        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        assertTrue(device.wait(Until.hasObject(By.pkg(app.packageName)), 20_000))
+        // Through the shell, as a tap on the icon would. A phone that just started can take a while.
+        shell("am start -W -n ${app.packageName}/${MainActivity::class.java.name}")
+        if (!device.wait(Until.hasObject(By.pkg(app.packageName)), 60_000)) {
+            shot("failure")
+            throw AssertionError("The app did not open. On screen: ${device.currentPackageName}")
+        }
     }
 
     private fun signIn() {
