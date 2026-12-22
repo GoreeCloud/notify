@@ -1,6 +1,6 @@
 # Devices: registration, stream and confirmation
 
-The endpoints a recipient's own device uses to receive alerts, built on [delivery to connected devices](CONNECTED-DELIVERY.md). This is an endpoint module with migration 010. There is no host, real sign-in, phone app or deployment yet.
+The endpoints a recipient's own device uses to receive alerts, built on [delivery to connected devices](CONNECTED-DELIVERY.md). This is an endpoint module with migration 010. There is no host, real sign-in or deployment yet. The [Android app](ANDROID.md) uses these endpoints.
 
 ## Endpoints
 

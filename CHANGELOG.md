@@ -45,3 +45,6 @@ Recipients can register, list and remove devices, receive alerts over an authent
 
 ## Development increment — recipient deletion
 Recipients with explicit permission can permanently delete their own notifications. Pending delivery stops, and a later publisher retry does not bring them back. Only a content-free deletion record remains.
+
+## Development increment — Android app
+Native app that receives alerts over its own connection, with inbox, sources, devices and settings. Tested on emulators against the real server, worker and database. A release build cannot sign in until Identity supports apps. No publication or physical phone test.

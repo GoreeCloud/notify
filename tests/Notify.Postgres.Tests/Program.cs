@@ -3,6 +3,7 @@ using GoreeCloud.Notify.Postgres;
 using Npgsql;
 
 if (args is ["--http-api"]) { await HttpFixture.RunAsync(); return; }
+if (args is ["--serve", var tokenFile]) { await ServeFixture.RunAsync(tokenFile); return; }
 if (args is ["--device-http"]) { await DeviceHttpFixture.RunAsync(); return; }
 if (args is ["--connected-delivery"]) { await ConnectedFixture.RunAsync(); return; }
 if (args is ["--delivery-consent"]) { await DeliveryFixture.RunAsync(); return; }
