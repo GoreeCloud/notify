@@ -328,7 +328,8 @@ class EndToEndTest {
         state(ReceiverState.Connected)
         assertEquals(phone, app.session.device)
         assertTrue(app.alerts.newest().size >= 5)
-        waitFor("alerts after signing in again") { notice(publish("Signed in again", "Still the same phone")) }
+        val again = publish("Signed in again", "Still the same phone")
+        waitFor("alerts after signing in again") { notice(again) }
 
         // Removed from somewhere else: it stops, says so, and can start again.
         owner.remove(owner.devices().single().id)
