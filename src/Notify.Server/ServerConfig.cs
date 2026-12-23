@@ -10,7 +10,7 @@ namespace GoreeCloud.Notify.Server;
 internal sealed class ConfigException(string message) : Exception(message);
 
 internal sealed record ListenConfig(string Address, int Port, string Certificate, string Key);
-internal sealed record IdentityConfig(string Issuer, string SecretFile, Dictionary<string, CallerType> Callers, string? RootCertificate = null);
+internal sealed record IdentityConfig(string Issuer, Dictionary<string, CallerType> Callers, string? KeyFile = null, string? SecretFile = null, string? RootCertificate = null);
 internal sealed record DatabaseConfig(string Host, int Port, string Name, string RootCertificate, string PasswordDirectory);
 internal sealed record GrantConfig(string Subject, string Permission, Guid Recipient, string Login);
 internal sealed record MaintenanceConfig(string Login, int EveryHours, int? ExpireHeldAfterDays = null, bool RemoveDueRecords = false);
@@ -46,9 +46,10 @@ internal sealed record ServerConfig(ListenConfig Listen, IdentityConfig Identity
         void Require(bool good, string problem) { if (!good) throw new ConfigException(problem); }
         Require(IPAddress.TryParse(Listen.Address, out _), "listen.address must be an IP address.");
         Require(Listen.Port is >= 1 and <= 65535, "listen.port is out of range.");
-        foreach (var (name, path) in new[] { ("listen.certificate", Listen.Certificate), ("listen.key", Listen.Key), ("identity.secretFile", Identity.SecretFile),
+        foreach (var (name, path) in new[] { ("listen.certificate", Listen.Certificate), ("listen.key", Listen.Key), ("identity.keyFile", Identity.KeyFile ?? "/"), ("identity.secretFile", Identity.SecretFile ?? "/"),
             ("identity.rootCertificate", Identity.RootCertificate ?? "/"), ("database.rootCertificate", Database.RootCertificate), ("database.passwordDirectory", Database.PasswordDirectory) })
             Require(Path.IsPathFullyQualified(path), name + " must be a full path.");
+        Require(Identity.KeyFile is null != Identity.SecretFile is null, "identity needs keyFile or secretFile, not both.");
         Require(PublicAddress is null || SignInMetadata.IsUsable(PublicAddress), "publicAddress must be the https address that people type into the app, without a slash at the end.");
         Require(Tenant != Guid.Empty, "tenant is missing.");
         Require(Grants.Length is >= 1 and <= 128, "grants needs 1 to 128 entries.");

@@ -43,9 +43,32 @@ internal sealed class FakeIssuer : HttpMessageHandler
         return new() { ["kty"] = "RSA", ["kid"] = kid, ["use"] = use, ["alg"] = alg, ["n"] = Base64UrlEncoder.Encode(p.Modulus!), ["e"] = Base64UrlEncoder.Encode(p.Exponent!) };
     }
 
-    internal AccessTokenOptions Options(TimeSpan? cache = null, TimeSpan? cooldown = null, CallRate? checks = null, int atOnce = 64) => new()
+    /// <summary>Public half of the key that this issuer knows. Then it refuses the shared secret.</summary>
+    internal ECDsa? ClientKey;
+    internal readonly List<JsonObject> Proofs = [];
+    private readonly HashSet<string> used = [];
+
+    // What the engine checks: the signature, the type, the key ID, both names, one issuer, a short life and one use.
+    private bool Proven(Dictionary<string, string> form)
     {
-        Issuer = Issuer, ApiSecret = Secret, Handler = this, Clock = Clock,
+        if (form.GetValueOrDefault("client_assertion_type") != "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" || form.GetValueOrDefault("client_assertion")?.Split('.') is not { Length: 3 } parts) return false;
+        var header = JsonNode.Parse(Base64UrlEncoder.Decode(parts[0]))!.AsObject();
+        var claims = JsonNode.Parse(Base64UrlEncoder.Decode(parts[1]))!.AsObject();
+        var point = ClientKey!.ExportParameters(false).Q;
+        string id = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes($$"""{"crv":"P-256","kty":"EC","x":"{{Base64UrlEncoder.Encode(point.X)}}","y":"{{Base64UrlEncoder.Encode(point.Y)}}"}""")));
+        long now = Clock.Now.ToUnixTimeSeconds(), issued = (long)claims["iat"]!, expires = (long)claims["exp"]!;
+        lock (Proofs)
+        {
+            Proofs.Add(claims);
+            return (string?)header["alg"] == "ES256" && (string?)header["kid"] == id && (string?)claims["iss"] == "notify-api" && (string?)claims["sub"] == "notify-api" &&
+                claims["aud"] is JsonValue audience && (string?)audience == Issuer && issued == now && expires > now && expires - issued <= 60 && used.Add((string)claims["jti"]!) &&
+                ClientKey.VerifyData(Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), Base64UrlEncoder.DecodeBytes(parts[2]), HashAlgorithmName.SHA256);
+        }
+    }
+
+    internal AccessTokenOptions Options(TimeSpan? cache = null, TimeSpan? cooldown = null, CallRate? checks = null, int atOnce = 64, string? keyPath = null) => new()
+    {
+        Issuer = Issuer, ApiSecret = keyPath is null ? Secret : null, ApiKeyPath = keyPath, Handler = this, Clock = Clock,
         Callers = new Dictionary<string, CallerType> { [Person] = CallerType.Person, [Service] = CallerType.Service },
         CallerChecks = checks ?? new(400, 40), MaxConcurrentChecks = atOnce,
         KeyCache = cache ?? AccessTokenVerifier.MaxKeyCache, KeyCooldown = cooldown ?? AccessTokenVerifier.MaxKeyCooldown
@@ -91,9 +114,10 @@ internal sealed class FakeIssuer : HttpMessageHandler
         if (address == Issuer + "/.well-known/openid-configuration") return Json(Metadata);
         if (address == Issuer + "/protocol/openid-connect/certs") return Json(new JsonObject { ["keys"] = Keys.DeepClone() });
         if (address != Issuer + "/protocol/openid-connect/token/introspect" || request.Method != HttpMethod.Post) return new(HttpStatusCode.NotFound);
-        string expected = Convert.ToBase64String(Encoding.ASCII.GetBytes("notify-api:" + Uri.EscapeDataString(Secret)));
-        if (request.Headers.Authorization is not { Scheme: "Basic" } given || given.Parameter != expected) return new(HttpStatusCode.Unauthorized);
         var form = (await request.Content!.ReadAsStringAsync(cancellationToken)).Split('&').Select(p => p.Split('=')).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
+        string expected = Convert.ToBase64String(Encoding.ASCII.GetBytes("notify-api:" + Uri.EscapeDataString(Secret)));
+        if (ClientKey is not null ? request.Headers.Authorization is not null || !Proven(form)
+            : request.Headers.Authorization is not { Scheme: "Basic" } given || given.Parameter != expected) return new(HttpStatusCode.Unauthorized);
         string token = form["token"];
         if (form["token_type_hint"] != "access_token" || Ended.Contains(token)) return Json(new JsonObject { ["active"] = false });
         var live = JsonNode.Parse(Base64UrlEncoder.Decode(token.Split('.')[1]))!.AsObject();

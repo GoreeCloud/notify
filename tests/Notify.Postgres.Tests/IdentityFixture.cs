@@ -217,6 +217,48 @@ internal static class IdentityFixture
             Check((await Task.WhenAll(asking)).All(e => e is null) && await Try(limited, issuer.Token(change: c => c["sub"] = "c")) is null, "waiting questions complete and free their places");
         }
 
+        // Notify's own key instead of a shared secret.
+        string folder = Directory.CreateTempSubdirectory("notify-key-").FullName;
+        try
+        {
+            string Write(string name, string text, UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite)
+            {
+                string path = Path.Combine(folder, name);
+                File.WriteAllText(path, text);
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, mode);
+                return path;
+            }
+            using var own = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            string pem = own.ExportPkcs8PrivateKeyPem() + "\n", keyFile = Write("good.key", pem);
+            issuer = new FakeIssuer { ClientKey = own };
+            using (var keyed = await AccessTokenVerifier.ConnectAsync(issuer.Options(keyPath: keyFile)))
+            {
+                var answers = await Task.WhenAll(Enumerable.Range(0, 40).Select(_ => Try(keyed, issuer.Token())));
+                Check(answers.All(e => e is null) && issuer.Proofs.Select(p => (string)p["jti"]!).Distinct().Count() == 40, "forty calls at once each carry a new proof made with Notify's key");
+                using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                issuer.ClientKey = stranger;
+                Check(await Try(keyed, issuer.Token()) is { Failure: AccessFailure.Unavailable }, "a key that Identity does not know refuses every call");
+            }
+            issuer.ClientKey = own;
+            using (var shared = await AccessTokenVerifier.ConnectAsync(issuer.Options()))
+                Check(await Try(shared, issuer.Token()) is { Failure: AccessFailure.Unavailable }, "the shared secret no longer works for a service with a key");
+            File.CreateSymbolicLink(Path.Combine(folder, "link.key"), keyFile);
+            using var large = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+            foreach (var (label, path) in new[]
+            {
+                ("missing", Path.Combine(folder, "none.key")), ("relative", "good.key"), ("linked", Path.Combine(folder, "link.key")),
+                ("readable by others", Write("open.key", pem, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead)), ("empty", Write("empty.key", "")),
+                ("other text", Write("text.key", "a password")), ("a public key", Write("public.key", own.ExportSubjectPublicKeyInfoPem())), ("a P-384 key", Write("large.key", large.ExportPkcs8PrivateKeyPem())),
+                ("an RSA key", Write("rsa.key", issuer.Key.ExportPkcs8PrivateKeyPem())), ("two keys", Write("two.key", pem + pem)), ("a cut key", Write("cut.key", pem.Replace(pem[60..70], "")))
+            })
+            {
+                ArgumentException? refused = null;
+                try { using var v = await AccessTokenVerifier.ConnectAsync(issuer.Options(keyPath: path)); } catch (ArgumentException e) { refused = e; }
+                Check(refused is not null && !refused.ToString().Contains(pem[40..60]), $"key file that is {label} is not accepted");
+            }
+        }
+        finally { Directory.Delete(folder, true); issuer = new FakeIssuer(); }
+
         // Unusable key sets.
         using var small = RSA.Create(1024);
         foreach (var (label, keys, reason) in new (string, JsonArray, string)[]
@@ -245,6 +287,8 @@ internal static class IdentityFixture
             "https://user@identity.example.invalid/realms/space", "https://identity.example.invalid/realms/../space" })
             Check(await Rejected<ArgumentException>(With(iss: bad)), $"issuer '{bad}' is not accepted as configuration");
         Check(await Rejected<ArgumentException>(With(secret: "")), "empty secret is not accepted");
+        Check(await Rejected<ArgumentException>(new() { Issuer = FakeIssuer.Issuer, Callers = With().Callers, Handler = issuer }) &&
+            await Rejected<ArgumentException>(new() { Issuer = FakeIssuer.Issuer, Callers = With().Callers, Handler = issuer, ApiSecret = issuer.Secret, ApiKeyPath = "/x" }), "neither or both of key and secret are not accepted");
         Check(await Rejected<ArgumentException>(With(callers: [])), "empty caller list is not accepted");
         Check(await Rejected<ArgumentException>(With(callers: new() { ["a"] = (CallerType)9 })), "unknown caller type is not accepted");
         Check(await Rejected<ArgumentException>(With(root: "/nonexistent/ca.pem")), "missing root certificate is not accepted");

@@ -163,13 +163,26 @@ class Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def make_key(path):
+    """A P-256 key in the format of Identity's client-key command. Returns the public half for the registration."""
+    openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", str(path))
+    path.chmod(0o600)
+    sent.append("".join(path.read_text().split("\n")[1:3]))
+    point = subprocess.run(["openssl", "pkey", "-in", str(path), "-pubout", "-outform", "DER"], check=True, capture_output=True).stdout[-64:]
+
+    def text(data):
+        return base64.urlsafe_b64encode(data).decode().rstrip("=")
+    named = {"crv": "P-256", "kty": "EC", "x": text(point[:32]), "y": text(point[32:])}
+    return {**named, "kid": text(hashlib.sha256(json.dumps(named, separators=(",", ":"), sort_keys=True).encode()).digest()), "alg": "ES256", "use": "sig"}
+
+
 class Identity:
     """A disposable engine with one Space. The records follow Identity's generator, integrations/oidc/service_access.py."""
 
     def __init__(self):
         self.tls = trusted()
-        self.admin_password, self.password, self.api_secret, self.publisher_secret = (secrets.token_urlsafe(32) for _ in range(4))
-        sent.extend([self.admin_password, self.password, self.api_secret, self.publisher_secret])
+        self.admin_password, self.password, self.publisher_secret = (secrets.token_urlsafe(32) for _ in range(3))
+        sent.extend([self.admin_password, self.password, self.publisher_secret])
 
     def start(self):
         (work / "engine.env").write_text(f"KC_BOOTSTRAP_ADMIN_USERNAME=admin\nKC_BOOTSTRAP_ADMIN_PASSWORD={self.admin_password}\nKC_HOSTNAME=https://localhost:{identity_port}\n"
@@ -228,7 +241,10 @@ class Identity:
         self.admin("POST", "", {"realm": "family", "enabled": True, "registrationAllowed": False, "users": [
             {"username": name, "enabled": True, "email": name + "@example.invalid", "emailVerified": True, "firstName": name.title(), "lastName": "Fixture",
              "credentials": [{"type": "password", "value": self.password, "temporary": False}]} for name in PEOPLE]})
-        client("notify-api", secret=self.api_secret, defaultClientScopes=[], protocolMappers=[])
+        # Notify signs in with its own key, as Identity's profile prefers. The engine learns only the public half.
+        client("notify-api", clientAuthenticatorType="client-jwt", defaultClientScopes=[], protocolMappers=[], attributes={
+            "use.jwks.string": "true", "use.jwks.url": "false", "jwks.string": json.dumps({"keys": [make_key(etc / "identity.key")]}),
+            "token.endpoint.auth.signing.alg": "ES256", "token.endpoint.auth.signing.max.exp": "60"})
         for scope in (PUBLISH, READ, DELETE, CONSENT, DEVICES):
             self.admin("POST", "/family/client-scopes", {"name": scope, "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true"}, "protocolMappers": [
                 {"name": "audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
@@ -274,7 +290,7 @@ def settings(identity, **changes):
     for person in PEOPLE:
         grants += [grant(person, permission, person, f"{person}_{kind}") for permission, kind in ((READ, "read"), (DELETE, "delete"), (CONSENT, "consent"), (DEVICES, "devices"))]
     return {"publicAddress": f"https://localhost:{port}", "listen": {"address": "0.0.0.0", "port": port, "certificate": "/etc/notify/tls.crt", "key": "/etc/notify/tls.key"},
-            "identity": {"issuer": issuer, "secretFile": "/etc/notify/identity-secret", "rootCertificate": "/etc/notify/ca.crt", "callers": {"notify-app": "person", "front-door": "service"}},
+            "identity": {"issuer": issuer, "keyFile": "/etc/notify/identity.key", "rootCertificate": "/etc/notify/ca.crt", "callers": {"notify-app": "person", "front-door": "service"}},
             "database": {"host": "localhost", "port": 5432, "name": "notify", "rootCertificate": "/etc/notify/ca.crt", "passwordDirectory": "/etc/notify/passwords"},
             "tenant": TENANT, "workerLogin": "worker", "grants": grants, "maintenance": {"login": "housekeeper", "everyHours": 24, "expireHeldAfterDays": 30}, **changes}
 
@@ -432,7 +448,6 @@ def main():
     identity = Identity()
     identity.start()
     identity.set_up()
-    (etc / "identity-secret").write_text(identity.api_secret + "\n")
 
     # Settings.
     good = settings(identity)
@@ -442,18 +457,23 @@ def main():
     wrong = json.loads(json.dumps(good))
     wrong["grants"][1]["login"] = wrong["grants"][2]["login"]
     outside = json.loads(json.dumps(good))
-    outside["grants"][0]["login"] = "../identity-secret"
+    outside["grants"][0]["login"] = "../identity.key"
     swapped = json.loads(json.dumps(good))
     swapped["grants"][0]["login"], swapped["workerLogin"] = "worker", "publisher"
     for label, config, expected in (
             ("an unknown setting", {**good, "debug": True}, "'debug'"), ("a repeated setting", json.dumps(good)[:-1] + ',"tenant":"' + TENANT + '"}', "uplicate"), ("a missing setting", {k: v for k, v in good.items() if k != "tenant"}, "tenant"),
             ("one login for two purposes", wrong, "a second time"), ("a login that names another file", outside, "not a usable login name"),
             ("a login with the wrong role", swapped, "RejectedPrincipal"), ("an issuer without HTTPS", {**good, "identity": {**good["identity"], "issuer": issuer.replace("https", "http")}}, "issuer"),
+            ("a key and a shared secret", {**good, "identity": {**good["identity"], "secretFile": "/etc/notify/identity.key"}}, "keyFile or secretFile"), ("neither key nor secret", {**good, "identity": {k: v for k, v in good["identity"].items() if k != "keyFile"}}, "keyFile or secretFile"),
             ("an unknown permission", {**good, "grants": [{**good["grants"][0], "permission": "notify.everything"}]}, "permission is unknown"), ("no grants", {**good, "grants": []}, "grants"), ("a public address with a slash at the end", {**good, "publicAddress": good["publicAddress"] + "/"}, "publicAddress"), ("a public address without HTTPS", {**good, "publicAddress": "http://localhost"}, "publicAddress")):
         save(config)
         tried = server("check")
         check(tried.returncode == 1 and expected in tried.stdout + tried.stderr and not any(s in tried.stdout + tried.stderr for s in sent), f"{label} is refused with a clear reason")
     save(good)
+    (etc / "identity.key").chmod(0o640)
+    tried = server("check")
+    check(tried.returncode == 1 and "only the server's account can read" in tried.stdout + tried.stderr and not any(s in tried.stdout + tried.stderr for s in sent), "a key that others can read is refused")
+    (etc / "identity.key").chmod(0o600)
     right = (etc / "passwords/worker").read_text()
     (etc / "passwords/worker").write_text("wrong\n")
     tried = server("check")
