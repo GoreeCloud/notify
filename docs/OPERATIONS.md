@@ -1,6 +1,6 @@
 # Limits and access changes
 
-Two parts of `src/Notify.Api` for running Notify safely. Development module: there is no host or deployment yet.
+Two parts of `src/Notify.Api` for running Notify safely. The [server](SERVER.md) uses both. There is no deployment yet.
 
 ## Limits
 
@@ -49,8 +49,8 @@ The class owns the storage of the grants it accepted. After a rejected list, the
 
 ## Still needed in a host
 
-- Limits on connections, header sizes and slow requests, in Kestrel and the proxy. Limits here start after a request has arrived.
-- A source for the list of grants, a reviewed way to change it, and a record of each change.
+- Limits here start after a request has arrived. The server also limits connections, header sizes and slow requests. A proxy in front needs its own.
+- A reviewed way to change the list of grants, and a record of each change.
 - Load tests on the real computer. The numbers above are careful starting points, not measured capacity.
 
 ## Tests

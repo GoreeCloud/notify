@@ -97,7 +97,7 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
                 "22023" or "23514" or "22P02" or "22021" or "22P05" or "22003" => StoreFailure.Invalid,
                 "23505" => StoreFailure.Conflict,
                 "P0002" => StoreFailure.NotFound,
-                "57014" or "40001" or "40P01" or "55P03" => StoreFailure.Unavailable,
+                "57P01" or "57P02" or "57P03" or "57014" or "40001" or "40P01" or "55P03" => StoreFailure.Unavailable,
                 _ when e.SqlState.StartsWith("08", StringComparison.Ordinal) => StoreFailure.Unavailable,
                 _ => StoreFailure.Unexpected
             });

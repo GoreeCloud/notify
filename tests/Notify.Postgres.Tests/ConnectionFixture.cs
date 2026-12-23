@@ -39,7 +39,7 @@ internal static class ConnectionFixture
         await Reject(() => Open(port: 0), ConnectionFailure.InvalidConfiguration, "explicit valid port");
         await Reject(() => Open(cap: (StorageCapability)99), ConnectionFailure.InvalidConfiguration, "invalid capability");
         await Reject(() => Open(user: "postgres"), ConnectionFailure.RejectedPrincipal, "reserved admin login refused");
-        await Reject(() => Open(secret: "synthetic-wrong-password"), ConnectionFailure.Unavailable, "wrong SCRAM credential");
+        await Reject(() => Open(secret: "synthetic-wrong-password"), ConnectionFailure.RejectedPrincipal, "wrong SCRAM credential");
         await Reject(() => Open(host: "127.0.0.1"), ConnectionFailure.Unavailable, "TLS hostname mismatch");
         await Reject(() => Open(root: "/fixture-tls/wrong.crt"), ConnectionFailure.Unavailable, "untrusted TLS issuer");
         await Reject(() => Open(cap: StorageCapability.Recipient), ConnectionFailure.RejectedPrincipal, "wrong capability");

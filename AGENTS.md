@@ -32,3 +32,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 - Review docs/RETENTION.md before changing cleanup. It must never remove inbox events, unfinished deliveries or the latest consent entry, and periods change only through a reviewed migration.
 
 - Review docs/ANDROID.md before changing clients/android. Confirm an alert only after storing it, and announce it once. Keep the test sign-in in src/debug. Never add a built-in server address, an outside push service, or alert content in logs. Run tests/android/e2e.sh for changes to receiving.
+
+- Review docs/SERVER.md before changing src/Notify.Server. Never add a default address, a plain HTTP listener, settings from the environment, or a secret in the settings file or log. A failed reload must change nothing. Housekeeping must not remove records unless the operator turned it on. Run python3 tests/server/run.py.

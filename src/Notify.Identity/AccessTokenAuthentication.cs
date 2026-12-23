@@ -36,6 +36,8 @@ internal sealed record VerifierHandle(AccessTokenVerifier Verifier);
 internal sealed class AccessTokenHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder,
     VerifierHandle handle) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
+    // Its own name, so that a host can keep these lines and drop the three that ASP.NET Core adds to each of them.
+    private readonly ILogger log = logger.CreateLogger("GoreeCloud.Notify.Identity.SignIn");
     private AccessFailure? failure;
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -49,7 +51,7 @@ internal sealed class AccessTokenHandler(IOptionsMonitor<AuthenticationSchemeOpt
         try { caller = await handle.Verifier.VerifyAsync(value.Parameter, null, Context.RequestAborted); }
         catch (AccessTokenException e)
         {
-            Logger.LogInformation("Access token refused: {Reason}", e.Reason);
+            log.LogInformation("Access token refused: {Reason}", e.Reason);
             return Refuse(e.Failure);
         }
         var identity = new ClaimsIdentity([new("iss", caller.Issuer), new("sub", caller.Subject), new("client_id", caller.ClientId),

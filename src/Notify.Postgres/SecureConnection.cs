@@ -64,7 +64,7 @@ public static class SecureConnection
             {
                 Host = host, Port = port, Database = database, Username = username, Password = password,
                 SslMode = SslMode.VerifyFull, RootCertificate = rootCertificatePath,
-                ChannelBinding = ChannelBinding.Require,
+                ChannelBinding = ChannelBinding.Require, GssEncryptionMode = GssEncryptionMode.Disable,
                 Timeout = 5, CommandTimeout = 10, Pooling = true, MinPoolSize = 0, MaxPoolSize = maxPoolSize,
                 Enlist = false, Multiplexing = false, NoResetOnClose = false,
                 IncludeErrorDetail = false, LogParameters = false, PersistSecurityInfo = false,
@@ -101,6 +101,9 @@ public static class SecureConnection
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (ConnectionAdmissionException) { throw; }
+        // Said by the verified database itself: wrong password, unknown login or no access. Waiting does not help.
+        catch (PostgresException e) when (e.SqlState is "28P01" or "28000" && !cancellationToken.IsCancellationRequested)
+        { throw new ConnectionAdmissionException(ConnectionFailure.RejectedPrincipal); }
         catch (Exception e) when (e is NpgsqlException or TimeoutException or ArgumentException or IOException or UnauthorizedAccessException or System.Security.Authentication.AuthenticationException)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -128,5 +131,23 @@ public sealed class AdmittedStorage : IAsyncDisposable
     public string Login { get; }
     public StorageCapability Capability { get; }
     public ScopedStore Store { get; }
+    /// <summary>True when the database answers this login. Reads nothing.</summary>
+    public async Task<bool> PingAsync(CancellationToken cancellationToken = default)
+    {
+        // Pooled connections that the database dropped fail once each. That does not mean that it is down.
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            try
+            {
+                await using var command = source.CreateCommand("SELECT 1");
+                command.CommandTimeout = 3;
+                return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is 1;
+            }
+            catch (OperationCanceledException) { return false; }
+            catch (Exception e) when (e is NpgsqlException or TimeoutException) { }
+        }
+        return false;
+    }
+
     public ValueTask DisposeAsync() => source.DisposeAsync();
 }
