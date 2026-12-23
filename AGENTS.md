@@ -37,4 +37,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 
 - Review docs/BACKUP.md before changing how alerts are numbered or how grants refer to logins. A restored copy must never make a phone miss alerts silently.
 
+- Review clients/sender/README.md before changing the sender. It must store an alert before sending it, repeat it with the same key and text, and never show alert text, a token or a secret.
 - Review trial/README.md before changing trial. It must never use real accounts, listen beyond this computer, write a copy to the computer's own disk, or delete anything that it did not make. Run it only through the hosted rehearsal unless the founder approved an installation.

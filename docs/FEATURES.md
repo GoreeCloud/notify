@@ -26,4 +26,6 @@ Held-event expiry: a worker can retire old undeliverable events in bounded batch
 
 Recipient deletion: permanently delete own notifications and stop their pending delivery, through the database, adapter and REST module. No client screen or undo. See DELETION.md.
 
+Sender: a program for servers and scripts that keeps an alert until Notify accepts it, skips repeats of the same trouble, and reports failed services. Not installed anywhere. See clients/sender/README.md.
+
 Retention cleanup: count or remove finished delivery records, old consent history and deletion records after fixed periods. Inbox notifications are never removed. Not scheduled. See RETENTION.md.
