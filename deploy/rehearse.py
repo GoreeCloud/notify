@@ -308,7 +308,8 @@ def notify(folder):
     for path in ("/", "/health/live", "/health/ready", "/metrics", "/v2/notifications", "/.well-known/other", "/v1/../health/live"):
         assert web.ask(path)[0] in (400, 404), path
     for token in (None, "x" * 60, "eyJhbGciOiJub25lIn0.e30."):
-        assert web.notify("GET", "/v1/notifications", token)[0] == 401, token
+        answer = web.notify("GET", "/v1/notifications", token)
+        assert answer[0] == 401, (token, answer)
     status, headers, _ = web.ask("/v1/notifications")
     assert "Kestrel" not in str(headers) and headers["Strict-Transport-Security"]
     assert "->" not in docker("ps", "--filter", "name=goreecloud-notify", "--format", "{{.Ports}}")
@@ -437,6 +438,9 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         try:
             notify(Path(folder))
+        except BaseException:
+            print("The web server said:\n" + subprocess.run(["docker", "logs", "--tail", "15", WEB], capture_output=True, text=True).stderr[-3000:], flush=True)
+            raise
         finally:
             Web.remove()
 
