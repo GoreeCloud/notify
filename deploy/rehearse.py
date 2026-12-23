@@ -239,6 +239,13 @@ class Sender:
         return self("send", "--topic", TOPIC, "--title", "Backup", "--body", text)
 
 
+def trust(web):
+    """A real installation uses a public certificate and does not need this."""
+    file = HOME / "state/server/identity-ca.crt"
+    file.touch(mode=0o600)
+    file.write_text(web.root.read_text())
+
+
 def running():
     """Healthy, connected to Identity, and answering through the web server."""
     until(lambda: docker("inspect", "-f", "{{.State.Health.Status}}", "goreecloud-notify-server-1", ok=False) == "healthy", 180, "Notify is healthy: " + docker("logs", "--tail", "20", "goreecloud-notify-server-1", ok=False))
@@ -273,7 +280,7 @@ def notify(folder):
     tool(*install, source=True, refused="already exists")
     tool("start", refused="first run")
     web = Web(folder)
-    (HOME / "state/server/identity-ca.crt").write_text(web.root.read_text())
+    trust(web)
     tool("add-person", "alex", refused="no account")
     house.tool("add", "alex", "alex@example.invalid", "Alex", "Made-Up")
     house.tool("add", "blair", "blair@example.invalid", "Blair", "Made-Up")
@@ -381,7 +388,7 @@ def notify(folder):
     tool("restore", damaged, refused="is damaged")
     tool("restore", saved)
     phone.web = web = Web(folder)
-    (HOME / "state/server/identity-ca.crt").write_text(web.root.read_text())
+    trust(web)
     tool("register")
     tool("start")
     running()
