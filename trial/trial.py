@@ -934,11 +934,15 @@ def check(args):
         copy()
     with step("only this machine can reach the trial"):
         before, now = load("before.json"), surroundings()
-        added = set(now["listeners"]) - set(before["listeners"])
-        assert added == {"127.0.0.1:18853", "127.0.0.1:18855"}, added
-        for key in ("containers", "networks", "images"):
-            assert set(before[key]) <= set(now[key]), key
-        assert set(now["failed"]) <= set(before["failed"]), now["failed"]
+        ours = {address for address in now["listeners"] if address.rsplit(":", 1)[1] in ("18853", "18855", "18857")}
+        assert ours == {"127.0.0.1:18853", "127.0.0.1:18855"}, ours
+        # Other work can change these on a shared computer, so there they are only shown.
+        others = {"new listeners": set(now["listeners"]) - set(before["listeners"]) - ours, "new failed services": set(now["failed"]) - set(before["failed"]),
+                  **{"missing " + key: set(before[key]) - set(now[key]) for key in ("containers", "networks", "images")}}
+        others = {what: sorted(names) for what, names in others.items() if names}
+        assert not (args.alone and others), others
+        if others:
+            print("Changed on this computer since the installation, not judged:", json.dumps(others), flush=True)
         image = next(line.split("image:")[1].strip() for line in (HOME / "compose.yaml").read_text().splitlines() if "/postgres@sha256:" in line)
 
         def reaches_internet(network):
@@ -975,7 +979,9 @@ def main():
     installing.add_argument("--min-disk-gb", type=float, default=25)
     installing.add_argument("--small-drive", action="store_true", help="for a rehearsal only: skip the free space limit of the copies drive")
     commands.add_parser("start").add_argument("--watch", action="store_true")
-    commands.add_parser("check").add_argument("--expiry", action="store_true")
+    checking = commands.add_parser("check")
+    checking.add_argument("--expiry", action="store_true")
+    checking.add_argument("--alone", action="store_true", help="nothing else uses this computer, so any other change on it is a failure")
     for name in ("device", "probe", "copy", "report", "stop", "remove"):
         commands.add_parser(name)
     args = parser.parse_args()

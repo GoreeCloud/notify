@@ -21,7 +21,7 @@ No container can reach the internet. Never push the images or share the built Id
 | --- | --- |
 | `install` | Builds both images, makes the passwords and certificates, and makes the store for copies. Starts nothing |
 | `start` | Starts everything. The first time, it also creates the made-up accounts. `--watch` adds the alerts and the nightly copy |
-| `check` | Runs every pass-or-fail test in the plan, including outages, crashes, and a copy with a restore. `--expiry` adds the wait for an open connection to end after a sign-out |
+| `check` | Runs every pass-or-fail test in the plan, including outages, crashes, and a copy with a restore. `--expiry` adds the wait for an open connection to end after a sign-out. `--alone` also fails on any change by other programs, for a computer that does nothing else |
 | `copy` | Copies the running database, then starts a second Notify on the copy and compares its inbox |
 | `report` | Shows success rates, counting missed alerts as failures, checks that every alert is in the inbox once, and searches the logs for names, secrets and alert text |
 | `stop` | Stops everything and keeps the files |

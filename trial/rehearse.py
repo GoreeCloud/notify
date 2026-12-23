@@ -67,7 +67,7 @@ def main():
         assert now["listeners"] == before["listeners"] and now["containers"] == before["containers"], "install started something"
         tool("start")
         people = (trial.STATE / "people.json").read_text()
-        tool("check", *(["--expiry"] if turn == 1 else []))
+        tool("check", "--alone", *(["--expiry"] if turn == 1 else []))
         tool("stop")
         assert trial.surroundings()["listeners"] == before["listeners"], "stop left a listener"
         tool("start", "--watch")
