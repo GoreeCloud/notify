@@ -205,12 +205,12 @@ class EndToEndTest {
         assertEquals(LocalTime.of(22, 0) to LocalTime.of(7, 0), owner.quietHours()?.let { it.start to it.end })
         see("From").click()
         see("Save")
-        fun hour() = device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { it.isFocused }
-        waitFor("the hour") { hour() }
-        // A real key, because the field reads digits as a person types them. One digit replaces the old hour.
+        fun field() = device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { it.isFocused }
+        waitFor("the hour") { field()?.takeIf { it.text == "10" || it.text == "22" } }
+        // A real key, because the field reads digits as a person types them. A 9 replaces the old hour.
         Thread.sleep(1_000)
         device.pressKeyCode(KeyEvent.KEYCODE_9)
-        waitFor("the typed hour") { hour()?.takeIf { it.text?.trimStart('0') == "9" } }
+        waitFor("the minutes, which come next by themselves") { field()?.takeIf { it.text == "00" } }
         shot("quiet-hours-time")
         see("Save").click()
         see(By.text(Pattern.compile("0?9:00.*")), "the new time")
