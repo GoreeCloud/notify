@@ -123,7 +123,7 @@ class NotifyApiTest {
         assertEquals(SourceChoice(enabled = true, duringQuietHours = true), api.setSource(publisher, "a/b", true))
         assertFalse("the server keeps the choice it has", sent().has("duringQuietHours"))
         api.setSource(publisher, "a/b", true, duringQuietHours = false)
-        assertEquals(setOf("publisher", "topic", "enabled", "duringQuietHours"), sent().also { assertFalse(it.getBoolean("duringQuietHours")) }.keySet())
+        assertFalse(sent().also { assertEquals(setOf("publisher", "topic", "enabled", "duringQuietHours"), it.keys().asSequence().toSet()) }.getBoolean("duringQuietHours"))
         reply(200, """{"enabled":true}""")
         assertEquals("a server without quiet hours", SourceChoice(enabled = true, duringQuietHours = false), api.setSource(publisher, "a/b", true))
     }
@@ -135,7 +135,7 @@ class NotifyApiTest {
         assertEquals("GET /v1/quiet-hours Bearer secret-token", requests.removeAt(0))
         assertEquals(night, api.setQuietHours(night))
         val sent = JSONObject(requests.removeAt(0).substringAfter("PUT /v1/quiet-hours Bearer secret-token "))
-        assertEquals(mapOf("enabled" to true, "start" to "22:00", "end" to "06:30", "timeZone" to "America/Chicago"), sent.toMap())
+        assertEquals(mapOf("enabled" to true, "start" to "22:00", "end" to "06:30", "timeZone" to "America/Chicago"), sent.keys().asSequence().associateWith(sent::get))
         reply(200, """{"enabled":false,"start":null,"end":null,"timeZone":null,"quietNow":false}""")
         assertEquals(null, api.quietHours())
         requests.clear()

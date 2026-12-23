@@ -17,6 +17,9 @@ sdk_args=(--rm --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 
 docker run "${sdk_args[@]}" -v "$PWD:/src:rw" -w /src "$sdk" sh -ec 'dotnet restore tests/Notify.Postgres.Tests --locked-mode --configfile tests/Notify.Postgres.Tests/NuGet.Config --packages /src/.adapter-packages && dotnet build tests/Notify.Postgres.Tests -c Release --no-restore'
 cid=''; server=''; engine=''; network=''
 cleanup() {
+ local result=$?
+ # Why Identity refused something. Made-up people only, and no secrets.
+ if [[ "$result" != 0 && -n "$engine" ]]; then docker logs "$engine" 2>&1 | grep -o 'type="[A-Z_]*_ERROR".*' | grep -oE '(type|clientId|error|reason|grant_type|scope)="[^"]*"' | tail -40 || true; fi
  if [[ -n "$server" ]]; then docker rm -f "$server" >/dev/null 2>&1 || true; fi
  if [[ -n "$engine" ]]; then docker rm -fv "$engine" >/dev/null 2>&1 || true; fi
  if [[ -n "$cid" ]]; then docker rm -fv "$cid" >/dev/null 2>&1 || true; fi

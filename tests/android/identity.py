@@ -65,9 +65,12 @@ def client_id_claim(name):
 api_secret, publisher_secret, password = (secrets.token_urlsafe(32) for _ in range(3))
 people = {"alex": password, "blair": secrets.token_urlsafe(32)}
 admin("POST", "", {
-    "realm": REALM, "enabled": True, "registrationAllowed": False, "revokeRefreshToken": True, "refreshTokenMaxReuse": 0,
-    "users": [{"username": name, "enabled": True, "email": name + "@example.invalid", "emailVerified": True, "firstName": name.title(),
-               "lastName": "Fixture", "credentials": [{"type": "password", "value": word, "temporary": False}]} for name, word in people.items()]})
+    "realm": REALM, "enabled": True, "registrationAllowed": False, "revokeRefreshToken": True, "refreshTokenMaxReuse": 0})
+# One by one: people who come with a new realm get no default roles, and staying signed in needs one of them.
+for name, word in people.items():
+    admin("POST", f"/{REALM}/users", {
+        "username": name, "enabled": True, "email": name + "@example.invalid", "emailVerified": True, "firstName": name.title(),
+        "lastName": "Fixture", "credentials": [{"type": "password", "value": word, "temporary": False}]})
 closed = {"protocol": "openid-connect", "standardFlowEnabled": False, "directAccessGrantsEnabled": False, "implicitFlowEnabled": False,
           "serviceAccountsEnabled": False, "fullScopeAllowed": False, "webOrigins": [], "redirectUris": [], "enabled": True}
 admin("POST", f"/{REALM}/clients", {**closed, "clientId": API, "publicClient": False, "secret": api_secret,
