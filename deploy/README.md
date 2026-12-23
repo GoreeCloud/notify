@@ -54,4 +54,4 @@ To restore, remove the old installation, install again with the same host name, 
 
 ## Verification
 
-`rehearse.py` runs on a disposable GitHub machine with the real Identity installation, web server and sender. A made-up person signs in through the app's registration and receives an alert. Then it repairs a changed registration, ends the database by force, restores a backup into a new installation, takes access away and removes everything. It has not run on the real server.
+`rehearse.py` runs on a disposable GitHub machine with the real Identity installation, web server and sender. A made-up person signs in through the app's registration and receives an alert. Then it repairs a changed registration, ends the database by force, restores a backup into a new installation, takes access away and removes everything. It does not cover a public certificate, a real phone, a restart of the whole server, or an installation without `--identity-network`.
