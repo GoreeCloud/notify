@@ -19,8 +19,10 @@ public sealed record PreparedDelivery(string Topic, JsonElement Payload, DateTim
 /// <summary>One publisher and topic the recipient can decide about. PublisherName is null when the
 /// operator has not named the publisher; consent cannot be granted until they do.</summary>
 public sealed record ConsentSource(Guid Publisher, string? PublisherName, string Topic, bool Enabled,
-    DateTime? AllowSinceUtc, bool CanEnable);
-public sealed record ConsentChange(string? PublisherName, bool Enabled, DateTime? AllowSinceUtc, bool Changed);
+    DateTime? AllowSinceUtc, bool CanEnable, bool DuringQuietHours);
+public sealed record ConsentChange(string? PublisherName, bool Enabled, DateTime? AllowSinceUtc, bool Changed, bool DuringQuietHours);
+/// <summary>One daily period in the recipient's own time zone, exact to the minute. It may cross midnight.</summary>
+public sealed record QuietHours(TimeOnly Start, TimeOnly End, string TimeZone);
 /// <summary>Records past their retention period, by kind. Never includes inbox events.</summary>
 public sealed record CleanupCounts(long Delivered, long Expired, long Failed, long ConsentHistory, long DeletionRecords);
 /// <summary>One of the recipient's registered devices. The ID identifies it; it is not a credential.</summary>
@@ -169,36 +171,77 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
         Require(afterTopic is null || (afterTopic.Length <= 255 && !afterTopic.Contains('\0') && ByteCount(afterTopic) <= 255));
         return Execute<IReadOnlyList<ConsentSource>>(async () =>
         {
-            await using var cmd = Command("SELECT publisher,publisher_name,topic,enabled,allow_since,can_enable FROM notify_access.list_delivery_consent($1,$2,$3,$4,$5)",
+            await using var cmd = Command("SELECT publisher,publisher_name,topic,enabled,allow_since,can_enable,during_quiet FROM notify_access.list_delivery_consent($1,$2,$3,$4,$5)",
                 (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, (object?)afterPublisher ?? DBNull.Value),
                 (NpgsqlDbType.Text, (object?)afterTopic ?? DBNull.Value), (NpgsqlDbType.Integer, limit));
             await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             var sources = new List<ConsentSource>(limit);
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
                 sources.Add(new(reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetString(2),
-                    reader.GetBoolean(3), reader.IsDBNull(4) ? null : reader.GetDateTime(4), reader.GetBoolean(5)));
+                    reader.GetBoolean(3), reader.IsDBNull(4) ? null : reader.GetDateTime(4), reader.GetBoolean(5), reader.GetBoolean(6)));
             return sources;
         }, ct);
     }
 
     /// <summary>Grant or revoke delivery consent. Granting covers events from now on only.
     /// NotFound means the publisher is unknown, withdrawn or unnamed.</summary>
+    /// <param name="duringQuietHours">Whether this source may deliver during quiet hours. Null keeps the choice.</param>
     public Task<ConsentChange> SetConsentAsync(Guid tenant, Guid recipient, Guid publisher, string topic, bool enabled,
-        CancellationToken ct = default)
+        bool? duringQuietHours = null, CancellationToken ct = default)
     {
         CheckScope(tenant, recipient);
-        Require(publisher != Guid.Empty && Routing.IsValid(topic));
+        Require(publisher != Guid.Empty && Routing.IsValid(topic) && (enabled || duringQuietHours is not true));
         return Execute(async () =>
         {
-            await using var cmd = Command("SELECT publisher_name,enabled,allow_since,changed FROM notify_access.set_delivery_consent($1,$2,$3,$4,$5)",
+            await using var cmd = Command("SELECT publisher_name,enabled,allow_since,changed,during_quiet FROM notify_access.set_delivery_consent($1,$2,$3,$4,$5,$6)",
                 (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, publisher),
-                (NpgsqlDbType.Text, topic), (NpgsqlDbType.Boolean, enabled));
+                (NpgsqlDbType.Text, topic), (NpgsqlDbType.Boolean, enabled), (NpgsqlDbType.Boolean, (object?)duringQuietHours ?? DBNull.Value));
             await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             if (!await reader.ReadAsync(ct).ConfigureAwait(false)) throw new StoreException(StoreFailure.Unexpected);
             return new ConsentChange(reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetBoolean(1),
-                reader.IsDBNull(2) ? null : reader.GetDateTime(2), reader.GetBoolean(3));
+                reader.IsDBNull(2) ? null : reader.GetDateTime(2), reader.GetBoolean(3), reader.GetBoolean(4));
         }, ct);
     }
+
+    /// <summary>The recipient's quiet hours and whether it is quiet now. Null when they are off.</summary>
+    public Task<(QuietHours Hours, bool QuietNow)?> GetQuietHoursAsync(Guid tenant, Guid recipient, CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        return Execute<(QuietHours, bool)?>(async () =>
+        {
+            await using var cmd = Command("SELECT starts,ends,zone,quiet_now FROM notify_access.get_quiet_hours($1,$2)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient));
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false)) return null;
+            return (new QuietHours(Minute(reader.GetInt32(0)), Minute(reader.GetInt32(1)), reader.GetString(2)), reader.GetBoolean(3));
+        }, ct);
+        static TimeOnly Minute(int value) => new(value / 60, value % 60);
+    }
+
+    /// <summary>Set quiet hours. Returns whether it is quiet now. Invalid also means an unknown time zone.</summary>
+    public Task<bool> SetQuietHoursAsync(Guid tenant, Guid recipient, QuietHours hours, CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        Require(hours is { TimeZone.Length: >= 1 and <= 64 } && !hours.TimeZone.Contains('\0') && ByteCount(hours.TimeZone) <= 64);
+        Require(Whole(hours.Start) && Whole(hours.End) && hours.Start != hours.End);
+        return Flag("SELECT notify_access.set_quiet_hours($1,$2,$3,$4,$5)", ct, (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient),
+            (NpgsqlDbType.Integer, hours.Start.Hour * 60 + hours.Start.Minute), (NpgsqlDbType.Integer, hours.End.Hour * 60 + hours.End.Minute),
+            (NpgsqlDbType.Text, hours.TimeZone));
+        static bool Whole(TimeOnly value) => value.Ticks % TimeSpan.TicksPerMinute == 0;
+    }
+
+    /// <summary>Turn quiet hours off and delete the stored times. False when they were off.</summary>
+    public Task<bool> ClearQuietHoursAsync(Guid tenant, Guid recipient, CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        return Flag("SELECT notify_access.clear_quiet_hours($1,$2)", ct, (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient));
+    }
+
+    private Task<bool> Flag(string sql, CancellationToken ct, params (NpgsqlDbType Type, object Value)[] parameters) => Execute(async () =>
+    {
+        await using var cmd = Command(sql, parameters);
+        return (bool)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? throw new StoreException(StoreFailure.Unexpected));
+    }, ct);
 
     /// <summary>Register or rename one of the recipient's devices. NotFound means that the ID was
     /// removed and cannot return; Conflict means that the recipient has too many devices.</summary>
@@ -243,11 +286,7 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
     {
         CheckScope(tenant, recipient);
         Require(device != Guid.Empty);
-        return Execute(async () =>
-        {
-            await using var cmd = Command(sql, (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, device));
-            return (bool)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? throw new StoreException(StoreFailure.Unexpected));
-        }, ct);
+        return Flag(sql, ct, (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient), (NpgsqlDbType.Uuid, device));
     }
 
     /// <summary>Claim for any recipient in the tenant. Missing or disabled consent leaves the event pending with

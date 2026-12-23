@@ -38,3 +38,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 - Review docs/BACKUP.md before changing how alerts are numbered or how grants refer to logins. A restored copy must never make a phone miss alerts silently.
 
 - Review trial/README.md before changing trial. It must never use real accounts, listen beyond this computer, write a copy to the computer's own disk, or delete anything that it did not make. Run it only through the hosted rehearsal unless the founder approved an installation.
+
+- Review docs/QUIET-HOURS.md before changing migration 012 or claims. An alert that waits must keep its attempts, a sender must not be able to break quiet hours by itself, and a lost time zone must never hold alerts back.

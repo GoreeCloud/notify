@@ -63,6 +63,8 @@ internal static class HttpFixture
         builder.WebHost.ConfigureKestrel(k => { k.Listen(IPAddress.Loopback, 0); k.AddServerHeader = false; });
         builder.Services.AddSingleton(new FixtureTokens(tokens));
         builder.Services.AddSingleton<IStreamAuthorizer>(authorizer);
+        // One person makes all these calls within a moment. OperationsFixture tests the limits.
+        builder.Services.AddSingleton(new NotifyLimits(new() { ManageConsent = new(200, 20) }));
         builder.Services.AddAuthentication(Scheme).AddScheme<AuthenticationSchemeOptions, FixtureAuth>(Scheme, _ => { });
         builder.Services.AddAuthorization(o => o.AddPolicy(NotifyEndpoints.Policy,
             p => p.AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser()));
@@ -167,6 +169,7 @@ internal static class HttpFixture
             using var finalPage = JsonDocument.Parse(await finalReplay.Content.ReadAsStringAsync());
             Check(finalPage.RootElement.GetProperty("nextCursor").GetInt64() == 3, "invalid requests caused no sequence gaps");
             await ConsentAsync();
+            await QuietHoursAsync();
             await DeletionAsync();
             Console.WriteLine($"HTTP_API_FIXTURE_PASSED {checks} checks");
         }
@@ -211,6 +214,59 @@ internal static class HttpFixture
             Check(retry.GetProperty("eventId").GetGuid() == id && !retry.GetProperty("created").GetBoolean(), "publisher retry looks like an ordinary repeat");
             var still = await Ok(HttpMethod.Get, path + "?after=" + (sequence - 1), readToken, null, HttpStatusCode.OK, "inbox after retry");
             Check(still.GetProperty("events").GetArrayLength() == 0, "publisher retry does not restore the event");
+        }
+
+        async Task QuietHoursAsync()
+        {
+            const string quiet = "/v1/quiet-hours", consents = "/v1/delivery-consents", Off = """{"enabled":false,"start":null,"end":null,"timeZone":null,"quietNow":false}""";
+            static string Hours(string start = "22:00", string end = "07:00", string zone = "America/Chicago") =>
+                JsonSerializer.Serialize(new { enabled = true, start, end, timeZone = zone });
+            static string Clock(int minutes) => DateTime.UtcNow.AddMinutes(minutes).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            async Task<string> Ok(HttpMethod method, string url, string? json, string label)
+            {
+                using var response = await Send(method, url, readToken, json, key: null);
+                Check(response.StatusCode == HttpStatusCode.OK && response.Headers.CacheControl?.NoStore == true, label);
+                return await response.Content.ReadAsStringAsync();
+            }
+            await Expect(HttpStatusCode.Unauthorized, HttpMethod.Get, quiet, null, null, "anonymous quiet hours denied");
+            await Expect(HttpStatusCode.Unauthorized, HttpMethod.Put, quiet, null, Hours(), "anonymous quiet hours change denied");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Get, quiet, pubToken, null, "publisher cannot see quiet hours");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Put, quiet, pubToken, Hours(), "publisher cannot change quiet hours");
+            await Expect(HttpStatusCode.Forbidden, HttpMethod.Put, quiet, foreignToken, Hours(), "foreign issuer cannot change quiet hours");
+            Check(await Ok(HttpMethod.Get, quiet, null, "quiet hours, no-store") == Off, "quiet hours are off until someone asks");
+            using (var set = JsonDocument.Parse(await Ok(HttpMethod.Put, quiet, Hours(Clock(-60), Clock(60), "UTC"), "quiet hours set")))
+                Check(set.RootElement.GetProperty("quietNow").GetBoolean(), "quiet at once");
+            string night = await Ok(HttpMethod.Put, quiet, Hours(), "quiet hours changed");
+            Check(night.StartsWith("""{"enabled":true,"start":"22:00","end":"07:00","timeZone":"America/Chicago","quietNow":""", StringComparison.Ordinal) &&
+                await Ok(HttpMethod.Get, quiet, null, "quiet hours read again") == night, "quiet hours come back as they were set");
+            foreach (var (json, label) in new[]
+            {
+                (Hours(end: "22:00"), "empty period"), (Hours("24:00"), "hour 24"), (Hours("7:00"), "short hour"), (Hours("22:00:30"), "seconds"), (Hours(" 22:00"), "padded time"),
+                (Hours(zone: "Mars/Base"), "unknown zone"), (Hours(zone: "america/chicago"), "zone in the wrong case"), (Hours(zone: ""), "empty zone"), (Hours(zone: "UTC\0"), "zone with NUL"),
+                (Hours(zone: new string('A', 65)), "long zone"), ("""{"enabled":true,"start":"22:00","end":"07:00"}""", "missing zone"),
+                ("""{"enabled":true,"start":1320,"end":"07:00","timeZone":"UTC"}""", "numeric time"), ("""{"enabled":false,"start":"22:00","end":"07:00","timeZone":"UTC"}""", "times while off"),
+                ("""{"enabled":"true","start":"22:00","end":"07:00","timeZone":"UTC"}""", "text flag"), ("""{"start":"22:00","end":"07:00","timeZone":"UTC"}""", "missing flag"),
+                ("""{"enabled":true,"start":"22:00","end":"07:00","timeZone":"UTC","recipient":"x"}""", "extra field"), ("""{"enabled":true,"start":"22:00","end":"07:00","timeZone":"\ud800"}""", "invalid text"),
+                ("[]", "no object")
+            }) await Expect(HttpStatusCode.BadRequest, HttpMethod.Put, quiet, readToken, json, "quiet hours refused: " + label);
+            await Expect(HttpStatusCode.BadRequest, HttpMethod.Get, quiet + "?recipient=x", readToken, null, "quiet hours scope query rejected");
+            Check(await Ok(HttpMethod.Get, quiet, null, "quiet hours after refusals") == night, "refused changes change nothing");
+            Check(await Ok(HttpMethod.Put, quiet, """{"enabled":false}""", "quiet hours turned off") == Off && await Ok(HttpMethod.Get, quiet, null, "quiet hours gone") == Off, "nothing is kept");
+
+            static string Choice(string rest) => "{\"publisher\":\"00000000-0000-0000-0000-000000000402\",\"topic\":\"alerts/security\"," + rest + "}";
+            async Task<(bool Changed, bool During)> Choose(string rest, string label)
+            {
+                using var answer = JsonDocument.Parse(await Ok(HttpMethod.Put, consents, Choice(rest), label));
+                return (answer.RootElement.GetProperty("changed").GetBoolean(), answer.RootElement.GetProperty("duringQuietHours").GetBoolean());
+            }
+            Check(await Choose("\"enabled\":true,\"duringQuietHours\":true", "source allowed during quiet hours") == (true, true), "choice reported");
+            Check(await Choose("\"enabled\":true", "older app repeats its consent") == (false, true), "a request without the choice keeps it");
+            using (var all = JsonDocument.Parse(await Ok(HttpMethod.Get, consents, null, "consent list with the choice")))
+                Check(all.RootElement.GetProperty("consents")[0].GetProperty("duringQuietHours").GetBoolean() &&
+                    !all.RootElement.GetProperty("consents")[1].GetProperty("duringQuietHours").GetBoolean(), "the list shows the choice for each source");
+            await Expect(HttpStatusCode.BadRequest, HttpMethod.Put, consents, readToken, Choice("\"enabled\":false,\"duringQuietHours\":true"), "choice without consent rejected");
+            await Expect(HttpStatusCode.BadRequest, HttpMethod.Put, consents, readToken, Choice("\"enabled\":true,\"duringQuietHours\":null"), "empty choice rejected");
+            Check(await Choose("\"enabled\":true,\"duringQuietHours\":false", "choice withdrawn") == (true, false), "withdrawal reported");
         }
 
         async Task ConsentAsync()

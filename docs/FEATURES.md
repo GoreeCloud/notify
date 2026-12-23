@@ -27,3 +27,5 @@ Held-event expiry: a worker can retire old undeliverable events in bounded batch
 Recipient deletion: permanently delete own notifications and stop their pending delivery, through the database, adapter and REST module. No client screen or undo. See DELETION.md.
 
 Retention cleanup: count or remove finished delivery records, old consent history and deletion records after fixed periods. Inbox notifications are never removed. Not scheduled. See RETENTION.md.
+
+Quiet hours: one daily period in the person's own time zone in which alerts wait without losing an attempt, with exceptions for each source. Through the database, adapter and REST module. No screen in the app yet. See QUIET-HOURS.md.

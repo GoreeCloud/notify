@@ -25,8 +25,8 @@ Changing consent needs `manage_consent` on the recipient's `read_grant`. It defa
 
 | Method | Route | Contract |
 | --- | --- | --- |
-| GET | /v1/delivery-consents?limit=20 | Publishers and topics the recipient can decide about, with `enabled`, `allowSinceUtc` and `canEnable`. Pass both parts of `nextCursor` as `afterPublisher` and `afterTopic`; null means the end |
-| PUT | /v1/delivery-consents | Exactly `publisher` (UUID), `topic` and boolean `enabled`. Returns the resulting state and whether it `changed` |
+| GET | /v1/delivery-consents?limit=20 | Publishers and topics the recipient can decide about, with `enabled`, `allowSinceUtc`, `canEnable` and `duringQuietHours`. Pass both parts of `nextCursor` as `afterPublisher` and `afterTopic`; null means the end |
+| PUT | /v1/delivery-consents | `publisher` (UUID), `topic`, boolean `enabled` and, if wanted, boolean `duringQuietHours` ([QUIET-HOURS.md](QUIET-HOURS.md)). Returns the resulting state and whether it `changed` |
 
 Granting to an unknown, withdrawn or unnamed publisher returns 404 `consent_source_unavailable` in every case. Authentication, body limits, strict JSON and other errors match [API.md](API.md). Replay results now also include `publisher` with `id` and `name`; the name is null when unset.
 
