@@ -9,6 +9,7 @@ import argparse
 import base64
 import calendar
 from contextlib import contextmanager
+import fcntl
 import hashlib
 from html.parser import HTMLParser
 import http.client
@@ -51,6 +52,7 @@ LOGINS = {"door": "notify_publisher", "worker": "notify_worker", "housekeeper": 
 REFUSED = (0, 401, 403, 503)  # 0 means no answer at all.
 TROUBLE = (OSError, RuntimeError, http.client.HTTPException, ValueError)
 MARKER = "goreecloud-notify-trial.txt"
+NEEDED_DAYS, NEEDED_COPIES, LONGEST_DAYS = 7, 7, 14
 
 # The made-up names exist only inside the containers' network. From here they always mean this machine.
 _look_up = socket.getaddrinfo
@@ -107,6 +109,23 @@ def lines(name):
 
 def load(name):
     return json.loads((STATE / name).read_text(encoding="utf-8"))
+
+
+@contextmanager
+def alone():
+    """The nightly copy and the regular alert never run at the same time, because the alert can pause everything."""
+    with open(os.open(STATE / "lock", os.O_WRONLY | os.O_CREAT, 0o600), "w") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
+def free_memory():
+    """Gigabytes that programs could still use."""
+    return next(int(text.split()[1]) for text in Path("/proc/meminfo").read_text().splitlines() if text.startswith("MemAvailable")) / 2**20
+
+
+def paused():
+    return (STATE / "PAUSED").exists()
 
 
 def digest(path):
@@ -478,7 +497,17 @@ def restored(options, copy):
 
 def copy(_=None):
     """Copy the running database, then prove that Notify works on that copy. Runs every night."""
+    with alone():
+        make_and_test_copy()
+
+
+def make_and_test_copy():
     options, started, result = load("options.json"), time.monotonic(), {"time": stamp(), "ok": False}
+    if paused() or free_memory() < options["resume_gb"]:
+        # Neither good nor failed. The trial still needs its number of good copies.
+        add_line("copies.jsonl", {"time": stamp(), "ok": False, "skipped": "paused" if paused() else "too little free memory"})
+        print("Skipped: the trial is paused, or there is too little free memory for a test restore.")
+        return
     try:
         with visit(READER) as reader:
             before = ids(inbox(reader.token)[0])
@@ -541,7 +570,7 @@ def install(args):
         if not Path(path).is_file():
             fail(f"{path} does not exist")
     options = {"trial": str(uuid.uuid4()), "copies": str(Path(args.copies).absolute()), "uuid": args.copies_drive, "kopia": str(Path(args.kopia).absolute()),
-               "memory_gb": args.min_memory_gb, "disk_gb": args.min_disk_gb, "small": args.small_drive}
+               "memory_gb": args.min_memory_gb, "resume_gb": args.min_memory_gb + 1.5, "disk_gb": args.min_disk_gb, "small": args.small_drive}
     try:
         folder = drive(options, new=True)
     except RuntimeError as error:
@@ -674,12 +703,7 @@ def create_database():
     private(STATE / "source.json", json.dumps({"publisher": publisher}))
 
 
-def start(args):
-    if not HOME.exists():
-        fail("not installed")
-    if (STATE / "STOPPED").exists():
-        fail("the trial stopped itself: " + (STATE / "STOPPED").read_text().strip())
-    verify_files()
+def bring_up():
     compose("up", "--detach", "--no-build", "--wait", "identity-database", "database")
     compose("up", "--detach", "--no-build", "identity")
     identity_up()
@@ -689,6 +713,16 @@ def start(args):
         create_database()
     compose("up", "--detach", "--no-build", "notify")
     notify_ready()
+
+
+def start(args):
+    if not HOME.exists():
+        fail("not installed")
+    if (STATE / "STOPPED").exists():
+        fail("the trial stopped itself: " + (STATE / "STOPPED").read_text().strip())
+    verify_files()
+    bring_up()
+    (STATE / "PAUSED").unlink(missing_ok=True)
     with visit(READER) as reader:
         status, _ = patiently("PUT", "/v1/delivery-consents", reader.token, {"publisher": load("source.json")["publisher"], "topic": ALLOWED, "enabled": True})
         if status != 200:
@@ -732,12 +766,37 @@ def halt(reason):
     fail("STOPPED: " + reason)
 
 
+def pause(reason):
+    """Give the memory back to the computer. The regular alert keeps looking and resumes by itself."""
+    private(STATE / "PAUSED", stamp() + " " + reason + "\n")
+    user_services("disable", "--now", DEVICE)
+    compose("stop")
+
+
 def probe(_=None):
-    """Send one allowed and one not-allowed alert, and try both strangers. Stops the trial on a safety limit."""
+    with alone():
+        try_alerts()
+
+
+def try_alerts():
+    """Send one allowed and one not-allowed alert, and try both strangers. Pauses or stops the trial on a safety limit."""
     if (STATE / "STOPPED").exists():
         fail("the trial already stopped itself")
     options, line = load("options.json"), {"time": stamp(), "seconds": None, "outsider": 0, "neighbour": 0}
     leaked = None
+    if paused():
+        if free_memory() < options["resume_gb"]:
+            line = {"time": line["time"], "paused": True, "memory_gb": round(free_memory(), 1)}
+            add_line("results.jsonl", line)
+            print(json.dumps(line))
+            return
+        line["resumed"] = True
+        try:
+            bring_up()
+            user_services("enable", "--now", DEVICE)
+            (STATE / "PAUSED").unlink()
+        except (*TROUBLE, AssertionError, SystemExit, subprocess.SubprocessError):
+            pass  # The alert below then fails, and counts as failed.
     try:
         line["seconds"] = received(send(limit=60))
         send(NOT_ALLOWED, limit=30)
@@ -756,16 +815,18 @@ def probe(_=None):
         leaked = "a refused person got an answer"
     if any(item["by"] == "stream" and item["topic"] != ALLOWED for item in lines("received.jsonl")):
         leaked = "an alert that was not allowed reached the device"
-    available = next(int(text.split()[1]) for text in Path("/proc/meminfo").read_text().splitlines() if text.startswith("MemAvailable")) / 2**20
+    available = free_memory()
     free = shutil.disk_usage(HOME).free / 2**30
     line |= {"memory_gb": round(available, 1), "disk_gb": round(free, 1)}
+    if available < options["memory_gb"]:
+        line["then_paused"] = True
     add_line("results.jsonl", line)
     if leaked:
         halt(leaked)
-    if available < options["memory_gb"]:
-        halt("free memory is below the limit")
     if free < options["disk_gb"]:
         halt("free disk space is below the limit")
+    if available < options["memory_gb"]:
+        pause("free memory is below the limit")
     print(json.dumps(line))
 
 
@@ -790,11 +851,16 @@ def names_and_secrets():
 def score(results, now):
     """Success rate. An alert that should have been tried but was not counts as failed."""
     if not results:
-        return {"days": 0, "tries": 0, "missing": 0, "delivered_percent": None}
+        return {"days": 0, "running_days": 0, "paused_hours": 0, "pauses": 0, "tries": 0, "missing": 0, "delivered_percent": None}
     first = calendar.timegm(time.strptime(results[0]["time"], "%Y-%m-%dT%H:%M:%SZ"))
     missing = max(0, int((now - first) // 900) - len(results))
-    good = sum(line["seconds"] is not None for line in results)
-    return {"days": round((now - first) / 86400, 2), "tries": len(results), "missing": missing, "delivered_percent": round(100 * good / (len(results) + missing), 2)}
+    tries = [line for line in results if not line.get("paused")]
+    good = sum(line["seconds"] is not None for line in tries)
+    # Each try stands for the 15 minutes after it, unless the trial paused right then.
+    running = sum(not line.get("then_paused") for line in tries)
+    return {"days": round((now - first) / 86400, 2), "running_days": round(running * 900 / 86400, 2), "paused_hours": (len(results) - running) / 4,
+            "pauses": sum(bool(line.get("then_paused")) for line in tries), "tries": len(tries), "missing": missing,
+            "delivered_percent": round(100 * good / (len(tries) + missing), 2)}
 
 
 def exactly_once():
@@ -807,13 +873,17 @@ def exactly_once():
 
 def report(_=None):
     results, copies = lines("results.jsonl"), lines("copies.jsonl")
+    tries = [line for line in results if not line.get("paused")]
     summary = {
-        **score(results, time.time()), "slowest_seconds": max((line["seconds"] or 0 for line in results), default=None),
-        "strangers_answered": sum(line["outsider"] not in REFUSED for line in results), "inbox": exactly_once(),
-        "copies": len(copies), "copies_failed": sum(not line["ok"] for line in copies), "lowest_memory_gb": min((line["memory_gb"] for line in results), default=None),
+        **score(results, time.time()), "slowest_seconds": max((line["seconds"] or 0 for line in tries), default=None),
+        "strangers_answered": sum(line["outsider"] not in REFUSED for line in tries), "paused_now": paused(),
+        "inbox": None if paused() else exactly_once(), "copies_good": sum(line["ok"] for line in copies),
+        "copies_failed": sum(not line["ok"] and "skipped" not in line for line in copies), "copies_skipped": sum("skipped" in line for line in copies), "lowest_memory_gb": min((line["memory_gb"] for line in results), default=None),
         "found_in_logs": names_and_secrets(), "stopped_itself": (STATE / "STOPPED").exists()}
-    summary["pass_so_far"] = (bool(results) and summary["delivered_percent"] >= 99 and not summary["strangers_answered"] and not any(summary["inbox"][k] for k in ("lost", "twice", "unknown"))
-                              and not summary["copies_failed"] and not summary["found_in_logs"] and not summary["stopped_itself"])
+    summary["pass_so_far"] = (bool(tries) and summary["delivered_percent"] >= 99 and not summary["strangers_answered"] and not any((summary["inbox"] or {}).get(k) for k in ("lost", "twice", "unknown"))
+                              and not summary["copies_failed"] and not summary["found_in_logs"] and not summary["stopped_itself"] and summary["days"] <= LONGEST_DAYS)
+    # Finished only with enough running time and copies, and with the inbox checked.
+    summary["finished"] = summary["pass_so_far"] and summary["inbox"] is not None and summary["running_days"] >= NEEDED_DAYS and summary["copies_good"] >= NEEDED_COPIES
     print(json.dumps(summary, indent=2))
     return summary
 

@@ -38,7 +38,10 @@ def main():
     import trial
     # Four alerts were due after an hour. Two were tried, and one of those did not arrive.
     results = [{"time": "2026-01-01T00:00:00Z", "seconds": 0.5}, {"time": "2026-01-01T00:15:00Z", "seconds": None}]
-    assert trial.score(results, 1767225600 + 3600) == {"days": 0.04, "tries": 2, "missing": 2, "delivered_percent": 25.0}
+    assert trial.score(results, 1767225600 + 3600) == {"days": 0.04, "running_days": 0.02, "paused_hours": 0.0, "pauses": 0, "tries": 2, "missing": 2, "delivered_percent": 25.0}
+    # Eight alerts were due after two hours. One ran and then paused, four fell in the pause, one was missed, and two ran.
+    results = [{"time": "2026-01-01T00:00:00Z", "seconds": 0.5, "then_paused": True}, *[{"time": "", "paused": True}] * 4, *[{"time": "", "seconds": 1}] * 2]
+    assert trial.score(results, 1767225600 + 7200) == {"days": 0.08, "running_days": 0.02, "paused_hours": 1.25, "pauses": 1, "tries": 3, "missing": 1, "delivered_percent": 75.0}
     sudo("mkdir", "-p", MOUNT)
     (right, right_id), (wrong, _) = make_drive("right.img"), make_drive("wrong.img")
     mount(right)
@@ -89,7 +92,27 @@ def main():
         assert trial.lines("copies.jsonl")[-1]["ok"], trial.lines("copies.jsonl")[-1]
         report = subprocess.run([sys.executable, "-I", "-B", str(trial.HOME / "trial.py"), "report"], check=True, capture_output=True, text=True, timeout=600).stdout
         print(report, flush=True)
-        assert json.loads(report)["pass_so_far"], "the report does not pass"
+        assert json.loads(report)["pass_so_far"] and not json.loads(report)["finished"], "the report does not pass"
+
+        # Too little memory: everything of the trial goes off, stays off, and comes back by itself.
+        options_now = trial.load("options.json")
+        trial.private(trial.STATE / "options.json", json.dumps({**options_now, "memory_gb": 1000, "resume_gb": 1001.5}))
+        tool("probe")
+        assert trial.paused() and trial.surroundings()["listeners"] == before["listeners"], "the trial did not pause"
+        assert not any(trial.main_process(name) for name in (*trial.PARTS, trial.DEVICE)), "a part runs during the pause"
+        tool("probe")
+        tool("copy")
+        assert "paused" in trial.lines("results.jsonl")[-1] and trial.lines("copies.jsonl")[-1]["skipped"] == "paused"
+        sudo("systemctl", "restart", "docker.service")
+        assert trial.surroundings()["listeners"] == before["listeners"], "a restart of Docker ended the pause"
+        during = json.loads(subprocess.run([sys.executable, "-I", "-B", str(trial.HOME / "trial.py"), "report"], check=True, capture_output=True, text=True, timeout=600).stdout)
+        assert during["paused_now"] and during["pauses"] == 1 and during["inbox"] is None and during["copies_skipped"] == 1 and not during["copies_failed"], during
+        trial.private(trial.STATE / "options.json", json.dumps(options_now))
+        trial.user_services("start", f"{trial.PREFIX}-probe.service", timeout=1800)
+        last = trial.lines("results.jsonl")[-1]
+        assert not trial.paused() and last.get("resumed") and last["seconds"] is not None and last["outsider"] == 403, last
+        assert (trial.STATE / "people.json").read_text() == people and trial.exactly_once()["lost"] == 0, "something was lost in the pause"
+        print("PASS with too little memory the trial pauses, and it resumes by itself", flush=True)
 
         if turn == 1:
             # No drive, or another one: no copy anywhere else, and removal refuses to leave something behind.
