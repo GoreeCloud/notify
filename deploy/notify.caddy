@@ -8,9 +8,9 @@
 		max_size 64KB
 	}
 
-	# Notify's interface for apps, and the note that tells an app where people sign in. Every call
-	# except that note needs a sign-in at Identity, which Notify checks itself.
-	@notify path /v1/* /.well-known/oauth-protected-resource
+	# Notify's interface for apps, the note that tells an app where people sign in, and one word about
+	# whether Notify works. Everything under /v1/ needs a sign-in at Identity, which Notify checks itself.
+	@notify path /v1/* /.well-known/oauth-protected-resource /health/ready
 	handle @notify {
 		reverse_proxy https://@ALIAS@:8443 {
 			transport http {

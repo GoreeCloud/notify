@@ -305,8 +305,9 @@ def notify(folder):
         assert docker("network", "inspect", name, "--format", "{{.Internal}}") == "true", name
     passed("Notify runs, signed in to Identity with its own key, and cannot reach the internet")
 
-    for path in ("/", "/health/live", "/health/ready", "/metrics", "/v2/notifications", "/.well-known/other", "/v1/../health/live"):
+    for path in ("/", "/health/live", "/health/ready/x", "/metrics", "/v2/notifications", "/.well-known/other", "/v1/../health/live"):
         assert web.ask(path)[0] in (400, 404), path
+    assert web.ask("/health/ready")[::2] == (200, '{"status":"ready"}')
     for token in (None, "x" * 60, "eyJhbGciOiJub25lIn0.e30."):
         answer = web.notify("GET", "/v1/notifications", token)
         assert answer[0] == 401, (token, answer)
