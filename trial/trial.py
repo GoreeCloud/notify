@@ -939,7 +939,12 @@ def check(args):
         image = next(line.split("image:")[1].strip() for line in (HOME / "compose.yaml").read_text().splitlines() if "/postgres@sha256:" in line)
 
         def reaches_internet(network):
-            return subprocess.run(["docker", "run", "--rm", "--network", network, "--entrypoint", "timeout", image, "5", "bash", "-c", "</dev/tcp/1.1.1.1/443"], capture_output=True, timeout=60).returncode == 0
+            # Bash ignores a normal stop signal while it connects, so timeout must kill it.
+            name = PREFIX + "-reach"
+            try:
+                return subprocess.run(["docker", "run", "--name", name, "--network", network, "--entrypoint", "timeout", image, "-s", "KILL", "5", "bash", "-c", "</dev/tcp/1.1.1.1/443"], capture_output=True, timeout=60).returncode == 0
+            finally:
+                run("docker", "rm", "--force", "--volumes", name, check=False)
         assert reaches_internet("bridge"), "this test cannot tell, because the internet is down"
         assert not reaches_internet(PREFIX + "_entrance"), "the containers can reach the internet"
     with step("the logs name nobody and hold no secret or alert"):
