@@ -66,3 +66,6 @@ A tested way to copy the running database and restore it. An export with pg_dump
 
 ## Development increment — private trial package
 One program that installs, tests, watches and removes a seven-day trial with made-up accounts, including encrypted nightly copies that are restored and tested at once. Rehearsed on a disposable machine only. Not installed anywhere.
+
+## Development increment — the private trial pauses when memory is low
+On Home Server, builds from other work pushed free memory below the limit, and the trial stopped for good after 21 minutes. It now gives its memory back, and resumes by itself. Leaks still stop it for good.

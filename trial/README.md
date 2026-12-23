@@ -29,7 +29,11 @@ No container can reach the internet. Never push the images or share the built Id
 
 `install` needs Identity's server ZIP, a checkout of the same Identity revision, the Kopia program, and a new folder on the backup drive with that drive's UUID. `.github/workflows/trial.yml` names the exact revision and shows how to build the ZIP.
 
-**It stops by itself** if a stranger gets an answer, an alert that was not allowed reaches the device, or free memory or disk falls below the plan's limits.
+**It stops by itself, for good,** if a stranger gets an answer, an alert that was not allowed reaches the device, or free disk space falls below the plan's limit.
+
+**It pauses by itself** if less than 1.5 GB of memory is free. All its containers and the test device go off. Every 15 minutes it looks again, and it resumes when 3 GB is free. A copy that falls in a pause, or that finds less than 3 GB free, is skipped.
+
+**It is finished** after seven full days of running and seven good copies, within 14 days. Paused time counts neither as running nor as missed, and the report shows it. If the whole computer is off, the alerts of that time count as missed.
 
 ## Copies
 
