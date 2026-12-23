@@ -48,6 +48,11 @@ class EndToEndTest {
     private val identity = "https://10.0.2.2:${arguments.getString("identityPort")}"
     private val manager = app.getSystemService(NotificationManager::class.java)
 
+    private companion object {
+        /** Between two questions to the server, which limits how often anyone may ask. */
+        const val ASKING = 1_000L
+    }
+
     private fun argument(name: String): String {
         val value = arguments.getString(name)
         assumeNotNull(value)
@@ -88,7 +93,7 @@ class EndToEndTest {
             ask("DELETE", "$identity/admin/realms/family/sessions/${sessions.getJSONObject(i).getString("id")}?isOffline=true", admin, expected = 204)
     }
 
-    private fun <T : Any> waitFor(what: String, seconds: Int = 20, find: () -> T?): T {
+    private fun <T : Any> waitFor(what: String, seconds: Int = 20, pause: Long = 200, find: () -> T?): T {
         val end = System.currentTimeMillis() + seconds * 1000
         while (System.currentTimeMillis() < end) {
             try {
@@ -96,7 +101,7 @@ class EndToEndTest {
             } catch (_: StaleObjectException) {
                 // The screen changed while it was being read.
             }
-            Thread.sleep(200)
+            Thread.sleep(pause)
         }
         shot("failure")
         throw AssertionError("Not in time: $what. State ${app.state.value}")
@@ -193,19 +198,22 @@ class EndToEndTest {
     /** Set on this phone, kept by the server: alerts wait, and an allowed source comes through. Starts and ends on Settings. */
     private fun quietHours(owner: NotifyApi) {
         fun quietSwitch(on: Boolean) = waitFor("the quiet hours switch, $on") { switch("Quiet hours").takeIf { it.isEnabled && it.isChecked == on } }
+        // The screen changes only after the server has answered. So wait for the screen and ask the server
+        // once, because it limits how often anyone may ask.
         quietSwitch(false).click()
-        waitFor("quiet hours on the server") { owner.quietHours()?.takeIf { it.start == LocalTime.of(22, 0) && it.end == LocalTime.of(7, 0) } }
         quietSwitch(true)
+        assertEquals(LocalTime.of(22, 0) to LocalTime.of(7, 0), owner.quietHours()?.let { it.start to it.end })
         see("From").click()
         see("Save")
         waitFor("the hour") { device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { it.isFocused } }.text = "9"
         shot("quiet-hours-time")
         see("Save").click()
-        waitFor("the new time on the server") { true.takeIf { owner.quietHours()!!.start.hour in setOf(9, 21) } }
-        quietSwitch(true)
+        see(By.text(Pattern.compile("0?9:00.*")), "the new time")
         shot("quiet-hours")
+        val evening = owner.quietHours()!!
+        assertTrue("$evening", evening.start.hour in setOf(9, 21) && evening.end == LocalTime.of(7, 0))
 
-        val zone = owner.quietHours()!!.timeZone
+        val zone = evening.timeZone
         val now = LocalTime.now(ZoneId.of(zone)).truncatedTo(ChronoUnit.MINUTES)
         owner.setQuietHours(QuietHours(now.minusHours(1), now.plusHours(1), zone))
         val waiting = publish("In quiet hours", "This one waits")
@@ -239,7 +247,7 @@ class EndToEndTest {
         assertEquals("content hidden on the lock screen", "New alert", shown.publicVersion.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("Stream Fixture: Alerts, front door", manager.getNotificationChannel(shown.channelId).name)
         assertEquals("a source that is off stays silent", null, notice(unwanted))
-        waitFor("confirmation reached the server", 15) { true.takeIf { owner.devices().single().connected } }
+        waitFor("confirmation reached the server", 15, ASKING) { true.takeIf { owner.devices().single().connected } }
 
         // While the phone sleeps deeply.
         device.pressHome()
@@ -270,7 +278,7 @@ class EndToEndTest {
         shot("settings")
         switch("Receive alerts on this phone").click()
         state(ReceiverState.Off)
-        waitFor("server noticed") { true.takeIf { owner.devices().none { it.connected } } }
+        waitFor("server noticed", pause = ASKING) { true.takeIf { owner.devices().none { it.connected } } }
         val missed = publish("While paused", "Sent while this phone was not receiving")
         switch("Receive alerts on this phone").click()
         waitFor("missed alert") { notice(missed) }
@@ -295,7 +303,7 @@ class EndToEndTest {
         see("Remove Kitchen tablet?")
         shot("remove")
         tab("Remove")
-        waitFor("tablet removed") { true.takeIf { owner.devices().none { it.id == tablet } } }
+        waitFor("tablet removed", pause = ASKING) { true.takeIf { owner.devices().none { it.id == tablet } } }
 
         shell("cmd uimode night yes")
         tab("Inbox")
