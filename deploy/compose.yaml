@@ -1,0 +1,64 @@
+# notify.py supplies every variable. No port is published. The web server reaches only Notify.
+x-locked: &locked
+  user: "${NOTIFY_UID:?}:${NOTIFY_GID:?}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: 5m, max-file: "3"}
+
+services:
+  database:
+    <<: *locked
+    image: docker.io/library/postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_DB: notify
+      POSTGRES_PASSWORD_FILE: /run/notify/password
+      POSTGRES_INITDB_ARGS: --data-checksums
+      PGDATA: /data/pg
+    command:
+      ["-c", "listen_addresses=*", "-c", "hba_file=/run/notify/pg_hba.conf", "-c", "ssl=on", "-c", "ssl_cert_file=/run/notify/tls.crt",
+       "-c", "ssl_key_file=/run/notify/tls.key", "-c", "log_statement=none", "-c", "log_min_error_statement=panic"]
+    volumes:
+      - "${NOTIFY_STATE:?}/database:/data"
+      - "${NOTIFY_STATE:?}/database-secrets:/run/notify:ro"
+    tmpfs: ["/tmp:mode=1777", "/var/run/postgresql:mode=1777"]
+    networks: [database]
+    mem_limit: 512m
+    pids_limit: 256
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "notify"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  server:
+    <<: *locked
+    image: "${NOTIFY_IMAGE:?}"
+    pull_policy: never
+    volumes:
+      - "${NOTIFY_STATE:?}/server:/etc/notify:ro"
+    networks:
+      database: {}
+      # The web server joins this one.
+      ingress: {aliases: ["${NOTIFY_ALIAS:?}"]}
+      # The way to Identity.
+      identity: {}
+    mem_limit: 384m
+    pids_limit: 128
+    stop_grace_period: 15s
+    depends_on:
+      database: {condition: service_healthy}
+
+networks:
+  database:
+    internal: true
+  ingress:
+    name: "${NOTIFY_INGRESS:?}"
+    external: true
+  identity:
+    name: "${NOTIFY_IDENTITY_NETWORK:?}"
+    external: true
