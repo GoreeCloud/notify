@@ -12,6 +12,7 @@ Original MIT development increment: the `Notify.Delivery` library and migration 
 | Situation | Result |
 | --- | --- |
 | No device connected | The event waits. No attempt is used. |
+| The recipient has quiet hours | The event waits and uses no attempt, unless its source may deliver then. See [QUIET-HOURS.md](QUIET-HOURS.md). |
 | Device leaves before the handover | The lease is released and the attempt is given back. |
 | Consent withdrawn before the handover | Nothing is sent. |
 | Handed over, no confirmation in time | The attempt counts, the device is disconnected, and the event is retried after 5 s, 30 s, 2 min, then 10 min. |

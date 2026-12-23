@@ -94,7 +94,8 @@ internal static class IdentityApiFixture
         {
             (HttpMethod.Post, Events, Body, "notify.events.publish", false), (HttpMethod.Get, Events, null, "notify.inbox.read", true),
             (HttpMethod.Post, Events + "/delete", Ids, "notify.inbox.delete", true), (HttpMethod.Get, Consents, null, "notify.consents.manage", true),
-            (HttpMethod.Put, Consents, "{}", "notify.consents.manage", true), (HttpMethod.Get, "/v1/devices", null, "notify.devices.use", true)
+            (HttpMethod.Put, Consents, "{}", "notify.consents.manage", true), (HttpMethod.Get, "/v1/devices", null, "notify.devices.use", true),
+            (HttpMethod.Get, "/v1/quiet-hours", null, "notify.consents.manage", true), (HttpMethod.Put, "/v1/quiet-hours", "{}", "notify.consents.manage", true)
         };
         string all = string.Join(' ', operations.Select(o => o.Scope).Distinct());
         foreach (var o in operations)

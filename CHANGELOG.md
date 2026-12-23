@@ -72,3 +72,6 @@ On Home Server, builds from other work pushed free memory below the limit, and t
 
 ## Development increment — a skipped copy no longer passes the trial's check
 On Home Server the check said PASS although too little memory was free and no copy was made. It now fails in that case. The report counts at most one good copy for each day.
+
+## Development increment — quiet hours
+A person can set one daily period in which alerts wait, and choose sources that may deliver anyway. Migration 012. Waiting costs no attempt, local time and clock changes are followed, and turning it off deletes the times. No app screen yet, nothing deployed.
