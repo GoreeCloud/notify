@@ -78,6 +78,8 @@ Off unless `maintenance` is set. It runs at the start and then every `everyHours
 
 ## Container
 
+[deploy/](../deploy/README.md) installs all of this on one server. By hand:
+
 ```
 docker build -f src/Notify.Server/Containerfile -t LOCAL_NAME .
 docker run --read-only --cap-drop ALL --security-opt no-new-privileges -v /path/to/settings:/etc/notify:ro LOCAL_NAME
@@ -87,8 +89,8 @@ Both base images are pinned by digest. The image has no shell or package manager
 
 ## Still needed before real use
 
-- An approved Identity with registered clients, and the founder's approval of the deployment.
-- A reviewed place for the database, with scheduled copies. [BACKUP.md](BACKUP.md) has the tested method.
+- The founder's approval of the deployment and of the app's registration at Identity.
+- Scheduled copies in an encrypted place. [BACKUP.md](BACKUP.md) has the tested method.
 - Load tests on the real computer, monitoring of `/health/ready`, and a decision on GoreeCloud Containers as the engine.
 
 ## Tests

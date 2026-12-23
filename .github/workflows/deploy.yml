@@ -18,8 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      # The Identity revision that runs on the server.
-      IDENTITY: c98568696b66dc90398b739460f292634a714e0b
+      IDENTITY: 88e5a2aa4df2886c839390e695cdf64861e3e265
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

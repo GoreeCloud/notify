@@ -30,7 +30,7 @@ import rehearse as house  # noqa: E402  Identity's own rehearsal
 import identity  # noqa: E402
 from access_token_fixture import test_service  # noqa: E402
 
-HOST, WEB, WAY = "notify.goreecloud.com", "notify-rehearsal-web", "notify-rehearsal-way"
+HOST, WEB, FAMILY = "notify.goreecloud.com", "notify-rehearsal-web", "notify-rehearsal-family"
 HOME = Path.home() / ".local/share/goreecloud/notify"
 ISSUER = f"https://{house.HOST}/realms/{identity.SPACE}"
 APP, CALLBACK, SENDER, TOPIC = "notify-android", "com.goreecloud.notify:/signed-in", "attic-server", "servers/backup"
@@ -75,10 +75,11 @@ class Web:
         self.remove()
         (folder / "Caddyfile").write_text("{\n\tlocal_certs\n\tskip_install_trust\n\tadmin off\n}\n" + (identity.HOME / "identity.caddy").read_text() + (HOME / "notify.caddy").read_text())
         (folder / "Caddyfile").chmod(0o644)
-        docker("run", "--detach", "--name", WEB, "--network", WAY, "--network-alias", house.HOST, "--volume", f"{folder}/Caddyfile:/etc/caddy/Caddyfile:ro", house.CADDY)
+        docker("run", "--detach", "--name", WEB, "--network", FAMILY, "--volume", f"{folder}/Caddyfile:/etc/caddy/Caddyfile:ro", house.CADDY)
         for name in (identity.NETWORK, "goreecloud-notify-ingress"):
             docker("network", "connect", name, WEB)
-        self.address = docker("inspect", WEB, "--format", '{{(index .NetworkSettings.Networks "' + WAY + '").IPAddress}}')
+        docker("network", "connect", "--alias", house.HOST, identity.SERVICES, WEB)
+        self.address = docker("inspect", WEB, "--format", '{{(index .NetworkSettings.Networks "' + FAMILY + '").IPAddress}}')
         hosts = [line for line in Path("/etc/hosts").read_text().splitlines() if "goreecloud.com" not in line] + [f"{self.address} {house.HOST} {HOST}"]
         subprocess.run(["sudo", "tee", "/etc/hosts"], input="\n".join(hosts) + "\n", text=True, stdout=subprocess.DEVNULL, check=True)
         self.root, self.certificate = folder / "root.crt", folder / "leaf.crt"
@@ -264,7 +265,7 @@ def check_logs(*names):
 
 def notify(folder):
     before = house.surroundings()
-    install = ["install", "--host", HOST, "--issuer", ISSUER, "--identity-network", WAY]
+    install = ["install", "--host", HOST, "--issuer", ISSUER, "--identity-network", identity.SERVICES]
     tool("install", "--host", "https://" + HOST, "--issuer", ISSUER, source=True, refused="host only")
     tool("install", "--host", HOST, "--issuer", ISSUER, "--identity-network", "nowhere", source=True, refused="does not exist")
     assert house.surroundings() == before and not HOME.exists()
@@ -293,7 +294,9 @@ def notify(folder):
     tool("add-person", "alex", refused="already")
     tool("start")
     running()
-    passed("Notify runs, signed in to Identity with its own key")
+    for name in docker("inspect", "goreecloud-notify-server-1", "--format", "{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}").split():
+        assert docker("network", "inspect", name, "--format", "{{.Internal}}") == "true", name
+    passed("Notify runs, signed in to Identity with its own key, and cannot reach the internet")
 
     for path in ("/", "/health/live", "/health/ready", "/metrics", "/v2/notifications", "/.well-known/other", "/v1/../health/live"):
         assert web.ask(path)[0] in (400, 404), path
@@ -423,7 +426,7 @@ def main():
     archive, = (IDENTITY / "engines/keycloak/quarkus/dist/target").glob("*.zip")
     house.tool("install", "--host", house.HOST, "--identity-zip", archive, "--client-key", os.environ["IDENTITY_CLIENT_KEY"], "--entrance", os.environ["IDENTITY_ENTRANCE"], source=True)
     house.tool("start")
-    docker("network", "create", "--internal", WAY)
+    docker("network", "create", FAMILY)
     with tempfile.TemporaryDirectory() as folder:
         try:
             notify(Path(folder))

@@ -3,7 +3,8 @@
 For one family on one Linux server that already runs [GoreeCloud Identity](https://github.com/GoreeCloud/identity) and a Caddy web server. It needs Docker with Compose, Python 3.11 or newer and OpenSSL, and no administrator rights.
 
 ```
-python3 deploy/notify.py install --host notify.example.org --issuer https://identity.example.org/realms/family
+python3 deploy/notify.py install --host notify.example.org --issuer https://identity.example.org/realms/family \
+  --identity-network goreecloud-identity-services
 cd ~/.local/share/goreecloud/notify
 python3 notify.py register            # Identity restarts. Nobody can sign in for about a minute
 python3 notify.py add-person alex     # an existing account at Identity
@@ -41,7 +42,9 @@ It prints where the secret is. Put it on the other server with the [sender](../c
 
 ## Reaching Identity
 
-Notify asks Identity about every call. Without `--identity-network` it uses Identity's public address, so Identity must be open first, and Notify shares the limit of an ordinary visitor there. With the option, name a Docker network on which Identity answers under its own name and certificate.
+Notify asks Identity about every call. `goreecloud-identity-services` is Identity's own network for services on the same server. The web server must have joined it under Identity's name, as Identity's guide says. Notify then has a high limit of its own, and its containers cannot reach the internet at all.
+
+Without `--identity-network`, Notify uses Identity's public address and shares the low limit of an ordinary visitor. Use that only when Identity runs elsewhere. `register` and `add-person` need Identity on the same server.
 
 ## Backup
 
