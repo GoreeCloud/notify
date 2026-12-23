@@ -54,3 +54,6 @@ Notify can now check GoreeCloud Identity access tokens, asks Identity about each
 
 ## Development increment — Android app
 Native app that receives alerts over its own connection, with inbox, sources, devices and settings. Tested on emulators against the real server, worker and database. A release build cannot sign in until Identity supports apps. No publication or physical phone test.
+
+## Development increment — limits and access changes
+Notify limits how often and how many at once each caller may call, also before it asks Identity, and answers 429 with a waiting time. Access can be added, removed or given a new credential without a restart: running calls finish and a removed person's alert stream ends at once. No new packages and no database change.

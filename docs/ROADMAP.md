@@ -25,3 +25,5 @@ The sender for connected devices and its endpoints (registration, removal, strea
 Delivery consent and payload preparation candidate independently tested on protected main baseline (separate from REST draft). Next: reviewed provider engine extraction/qualification, channel/device subscriptions, retention for finished outbox rows and history, bounded delivery processor, provider idempotency and failure recovery, Identity activation. No external sender.
 
 The access-token check and the five approved permissions are implemented and tested with an in-memory issuer. Next: run the check against the real Identity engine, then an approved issuer and a host. See SIGN-IN.md.
+
+Call limits and grant changes without a restart are implemented and tested. The access-token check also passed against the real Identity engine. Next: a host that uses these parts, still without a live issuer. See OPERATIONS.md.

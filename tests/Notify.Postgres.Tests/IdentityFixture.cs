@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using GoreeCloud.Notify.Api;
 using GoreeCloud.Notify.Identity;
 
 /// <summary>Every refusal in Identity's access-token profile, against an in-memory issuer.</summary>
@@ -199,6 +200,23 @@ internal static class IdentityFixture
         var many = await Task.WhenAll(Enumerable.Range(0, 40).Select(_ => Try(rotating, Second())));
         Check(many.All(e => e is null) && issuer.KeyRequests == before + 1, "forty calls at once share one download");
 
+        // Limits before Identity is asked.
+        issuer = new FakeIssuer();
+        using (var limited = await AccessTokenVerifier.ConnectAsync(issuer.Options(checks: new(3, 1), atOnce: 2)))
+        {
+            for (int i = 0; i < 3; i++) if (await Try(limited, issuer.Token()) is not null) throw new Exception("FAIL budget");
+            Check(await Try(limited, issuer.Token()) is { Failure: AccessFailure.RateLimited } && issuer.Introspections == 3, "a caller over budget is refused without asking Identity");
+            for (int i = 0; i < 9; i++) await Try(limited, issuer.Token(signer: b => second.SignData(b, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1), change: c => c["sub"] = "victim"));
+            Check(await Try(limited, issuer.Token(change: c => c["sub"] = "victim")) is null, "forged tokens do not use up someone else's budget");
+            var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            issuer.Hold = hold.Task;
+            var asking = new[] { "a", "b" }.Select(s => Try(limited, issuer.Token(change: c => c["sub"] = s))).ToArray();
+            for (int i = 0; i < 200 && issuer.Introspections < 6; i++) await Task.Delay(10);
+            Check(await Try(limited, issuer.Token(change: c => c["sub"] = "c")) is { Failure: AccessFailure.Unavailable, Reason: "busy" }, "questions to Identity at the same time are limited");
+            hold.SetResult();
+            Check((await Task.WhenAll(asking)).All(e => e is null) && await Try(limited, issuer.Token(change: c => c["sub"] = "c")) is null, "waiting questions complete and free their places");
+        }
+
         // Unusable key sets.
         using var small = RSA.Create(1024);
         foreach (var (label, keys, reason) in new (string, JsonArray, string)[]
@@ -232,6 +250,7 @@ internal static class IdentityFixture
         Check(await Rejected<ArgumentException>(With(root: "/nonexistent/ca.pem")), "missing root certificate is not accepted");
         Check(await Rejected<ArgumentException>(issuer.Options(cache: TimeSpan.FromSeconds(301))), "key cache over 300 seconds is not accepted");
         Check(await Rejected<ArgumentException>(issuer.Options(cooldown: TimeSpan.FromSeconds(31))), "refresh pause over 30 seconds is not accepted");
+        Check(await Rejected<ArgumentException>(issuer.Options(checks: new(0, 1))) && await Rejected<ArgumentException>(issuer.Options(atOnce: 0)), "zero limits are not accepted");
         foreach (var (name, value) in new[] { ("issuer", "https://identity.example.invalid/realms/other"), ("jwks_uri", "https://attacker.example.invalid/keys"),
             ("jwks_uri", "http://identity.example.invalid/realms/space/certs"), ("jwks_uri", FakeIssuer.Issuer + "/../other/certs"), ("introspection_endpoint", FakeIssuer.Issuer + ".example.invalid/x") })
         {

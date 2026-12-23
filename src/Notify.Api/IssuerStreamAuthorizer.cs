@@ -42,7 +42,7 @@ public sealed class IssuerStreamAuthorizer : IStreamAuthorizer
         grants = map.ToFrozenDictionary();
     }
 
-    private static ArgumentException Invalid() => new("Invalid Notify stream authorization configuration.");
+    internal static ArgumentException Invalid() => new("Invalid Notify stream authorization configuration.");
     private static bool ValidText(string? value, int max) => value is { Length: > 0 } &&
         value.Length <= max && !value.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || char.IsSurrogate(c));
     private static bool ValidIssuer(string? value) => ValidText(value, 2048) &&
@@ -54,29 +54,34 @@ public sealed class IssuerStreamAuthorizer : IStreamAuthorizer
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (principal is null || !Enum.IsDefined(operation)) return ValueTask.FromResult<StreamBinding?>(null);
+        return ValueTask.FromResult(Enum.IsDefined(operation) && VerifiedSubject(principal, issuer, authenticationType) is { } subject
+            ? grants.GetValueOrDefault((subject, operation)) : null);
+    }
+
+    /// <summary>The subject of exactly one authenticated identity from the expected issuer, or null.</summary>
+    internal static string? VerifiedSubject(ClaimsPrincipal? principal, string issuer, string authenticationType)
+    {
+        if (principal is null) return null;
         // No fallback to mapped NameIdentifier, email or a second identity.
         using var identities = principal.Identities.GetEnumerator();
-        if (!identities.MoveNext()) return ValueTask.FromResult<StreamBinding?>(null);
+        if (!identities.MoveNext()) return null;
         var identity = identities.Current;
         if (identity is null || !identity.IsAuthenticated || identity.AuthenticationType != authenticationType ||
-            identities.MoveNext()) return ValueTask.FromResult<StreamBinding?>(null);
+            identities.MoveNext()) return null;
         string? iss = null, sub = null;
         foreach (var claim in identity.Claims)
         {
             if (claim.Type == "iss")
             {
-                if (iss is not null) return ValueTask.FromResult<StreamBinding?>(null);
+                if (iss is not null) return null;
                 iss = claim.Value;
             }
             else if (claim.Type == "sub")
             {
-                if (sub is not null) return ValueTask.FromResult<StreamBinding?>(null);
+                if (sub is not null) return null;
                 sub = claim.Value;
             }
         }
-        if (!string.Equals(iss, issuer, StringComparison.Ordinal) || !ValidText(sub, 256))
-            return ValueTask.FromResult<StreamBinding?>(null);
-        return ValueTask.FromResult(grants.GetValueOrDefault((sub!, operation)));
+        return string.Equals(iss, issuer, StringComparison.Ordinal) && ValidText(sub, 256) ? sub : null;
     }
 }
