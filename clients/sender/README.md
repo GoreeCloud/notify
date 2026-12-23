@@ -10,7 +10,9 @@
 - **Nothing is shown.** Messages and errors never hold alert text, a token or a secret.
 - **It trusts nobody by accident.** Only HTTPS with a checked certificate, no redirects, no proxy, and no secret file that others can read.
 
-An alert that waited for 72 hours is dropped, with a message. At most 500 can wait. Stored alerts are plain text that only this account can read.
+An alert that waited for 72 hours is dropped, with a message. At most 500 can wait. Refused and damaged alerts are set aside for 30 days, at most 100 of them. All of these are plain text that only this account can read.
+
+**When the disk is full,** an alert cannot be stored. Then the sender tries once to send it at once, because the full disk may be the very thing to report. Only if that fails too is the alert lost, and the sender says so.
 
 ## Settings
 
@@ -42,7 +44,7 @@ gc-notify status
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Sent, or skipped because of `--repeat-after` |
-| 1 | Notify refused it for good. It is set aside in the folder |
+| 1 | Not sent, and no further try: Notify refused it for good and it is set aside, or it could be neither stored nor sent |
 | 2 | Wrong use or settings. Nothing was stored |
 | 75 | Stored, and sent later |
 
@@ -63,4 +65,4 @@ The files in `systemd/` are for user services, with the program installed as `~/
 
 ## Verification
 
-`python3 tests/sender/run.py` runs 53 checks against made-up servers, with lost answers, outages, sudden ends, eight senders at once and wrong settings. `tests/server/run.py` runs the sender against the real Notify server and a real Identity engine, also while Notify is stopped.
+`python3 tests/sender/run.py` runs 63 checks against made-up servers, with lost answers, outages, a full disk, sudden ends, eight senders at once and wrong settings. `tests/server/run.py` runs the sender against the real Notify server and a real Identity engine, also while Notify is stopped.

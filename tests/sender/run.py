@@ -4,6 +4,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+import resource
 import ssl
 import subprocess
 import sys
@@ -97,17 +98,28 @@ good = {"notify": notify, "issuer": issuer, "clientId": "attic", "secretFile": s
 shown = []
 
 
-def tool(*args, settings=good, feed=None):
+def full_disk():
+    """No file can take a single byte, which is what a full disk looks like to a program."""
+    resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+
+
+def almost_full_disk():
+    """Room for the small list of recent alerts, but not for a long alert."""
+    resource.setrlimit(resource.RLIMIT_FSIZE, (1500, 1500))
+
+
+def tool(*args, settings=good, feed=None, before=None):
     (work / "settings.json").write_text(json.dumps(settings) if not isinstance(settings, str) else settings)
-    done = subprocess.run([sys.executable, "-I", "-B", str(TOOL), "--settings", str(work / "settings.json"), *args], capture_output=True, text=True, input=feed, timeout=60,
+    done = subprocess.run([sys.executable, "-I", "-B", str(TOOL), "--settings", str(work / "settings.json"), *args], capture_output=True, input=feed, timeout=60, preexec_fn=before,
                           env={"HOME": str(work), "PATH": os.environ["PATH"], "LANG": "C.UTF-8", "HTTPS_PROXY": "http://127.0.0.1:9"})
+    done.stdout, done.stderr = done.stdout.decode(), done.stderr.decode()
     shown.append(done.stdout + done.stderr)
     assert "Traceback" not in done.stderr, done.stderr
     return done
 
 
-def send(title=TITLE, *more, topic="servers/backup", settings=good, feed=None):
-    return tool("send", "--topic", topic, "--title", title, *more, settings=settings, feed=feed)
+def send(title=TITLE, *more, topic="servers/backup", settings=good, feed=None, before=None):
+    return tool("send", "--topic", topic, "--title", title, *more, settings=settings, feed=feed, before=before)
 
 
 def waiting(kind="alert"):
@@ -126,9 +138,12 @@ check(done.returncode == 0 and done.stdout + done.stderr == "" and not waiting()
 check(sent["topic"] == "servers/backup" and set(sent) == {"topic", "payload"} and {k: sent["payload"][k] for k in ("title", "body", "level")} == {"title": TITLE, "body": BODY, "level": "critical"}
       and sent["payload"]["happened"][:2] == "20", "topic, title, text, level and time arrive intact")
 check(Server.signs[-1] == {"grant_type": "client_credentials", "client_id": "attic", "client_secret": SECRET, "scope": "notify.events.publish"} and Server.asked[0][2] == f"Bearer {TOKEN}-2", "it asks only for the permission to publish")
-send("From a pipe\n second line", "--body", "-", feed="line one\r\nline two\x07\x00\n" + "ü" * 9000)
+send("From a pipe\n second line", "--body", "-", feed=("line one\r\nline two\x07\x00\n" + "ü" * 9000).encode())
 pipe = json.loads(Server.asked[-1][1])["payload"]
 check(pipe["title"] == "From a pipe  second line" and pipe["body"].startswith("line one\nline two\nü") and pipe["body"].endswith("… (shortened)") and len(Server.asked[-1][1]) < 16384, "text from a pipe is cleaned and shortened")
+
+reset()
+check(send("Broken text", "--body", "-", feed=b"log \xff\xfe end").returncode == 0 and json.loads(Server.asked[0][1])["payload"]["body"] == "log \ufffd\ufffd end", "text with broken characters still arrives")
 
 # Outages, and answers that get lost.
 for plan, label in (([503], "Notify is not ready"), (["accept and hang up"], "the connection breaks after Notify accepted the alert"), ([307], "a redirect is not followed"), ([403], "the permission is still missing"),
@@ -193,6 +208,55 @@ check(len(Server.asked) == 3, "but not when it became worse or concerns somethin
 recent = json.loads((folder / "recent.json").read_text())
 (folder / "recent.json").write_text(json.dumps({k: v - 3601 for k, v in recent.items()}))
 check(send("again", "--repeat-after", "60").stderr == "" and len(Server.asked) == 4, "and not when enough time has passed")
+
+# A disk that is full. It may be the very thing to report.
+reset()
+done = send("full", "--repeat-after", "60", before=full_disk)
+check(done.returncode == 0 and titles() == ["full"] and "could not be stored" in done.stderr and not waiting() and not waiting("part"), "an alert that cannot be stored is sent at once")
+reset(503)
+done = send("full and down", "--repeat-after", "60", before=full_disk)
+check(done.returncode == 1 and "neither stored nor sent" in done.stderr and not waiting() and not waiting("part"), "if that fails too, it says that the alert is lost")
+reset()
+check(send("full and down", "--repeat-after", "60").stderr == "" and titles() == ["full and down"], "an alert that could not be stored is not remembered, so the next one is sent")
+(folder / "recent.json").unlink()
+reset(503)
+done = send("long", "--body", "x" * 3000, "--repeat-after", "60", before=almost_full_disk)
+check(done.returncode == 1 and not waiting(), "a long alert does not fit on an almost full disk")
+reset()
+check(send("long", "--body", "x" * 3000, "--repeat-after", "60").stderr == "" and titles() == ["long"], "and it is not remembered either, although there was room for that")
+(folder / "recent.json.part").mkdir()
+reset()
+done = send("forgotten", "--repeat-after", "60")
+check(done.returncode == 0 and titles() == ["forgotten"] and "may be repeated" in done.stderr, "an alert that cannot be remembered is still sent")
+(folder / "recent.json.part").rmdir()
+
+# What is left behind is removed after a while.
+reset(503)
+send("good one")
+whole = json.loads(waiting()[0].read_text())
+for number, change in enumerate(({"stored": None}, {"stored": "x"}, {"key": 1}, {"topic": None}, {"payload": {}})):
+    broken = {k: v for k, v in {**whole, **change}.items() if v is not None}
+    (folder / f"{number:020d}-broken.alert").write_text(json.dumps(broken))
+(folder / "00000000000000000009-dead.alert.part").write_text('{"half')
+reset()
+check(tool("send-waiting").returncode == 0 and titles() == ["good one"] and len(waiting("damaged")) == 6 and not waiting("part"), "incomplete files are set aside and do not hold back the others")
+now = time.time()
+for path, days in zip(waiting("damaged"), (31, 31, 29, 29, 29, 29)):
+    os.utime(path, (now - days * 86400,) * 2)
+os.utime(waiting("refused")[0], (now - 29 * 86400,) * 2)
+done = tool("send-waiting")
+check(len(waiting("damaged")) == 4 and len(waiting("refused")) == 1 and "2 refused or damaged" in done.stderr, "refused and damaged alerts are removed after 30 days, and it says so")
+for number in range(120):
+    (folder / f"{number:020d}-many.refused").write_text("{}")
+    os.utime(folder / f"{number:020d}-many.refused", (now - 86400 - number,) * 2)
+tool("send-waiting")
+check(len(waiting("refused")) + len(waiting("damaged")) == 100 and (folder / f"{0:020d}-many.refused").exists() and not (folder / f"{119:020d}-many.refused").exists(), "at most the newest 100 are kept")
+for path in waiting("refused") + waiting("damaged"):
+    path.unlink()
+(folder / "1.refused").write_text("{}")
+(folder / "1.damaged").write_text("{")
+for path in (folder / "1.refused", folder / "1.damaged"):
+    path.chmod(0o600)
 
 # Several at once, and a sudden end.
 reset()
