@@ -118,7 +118,8 @@ class EndToEndTest {
     private fun tab(name: String) = lowest(name).click()
 
     /** A switch and its label are one element or nested ones, depending on the Android version. */
-    private fun switch(label: String): UiObject2 = generateSequence(see(label)) { it.parent }.first { it.isCheckable }
+    private fun switch(selector: BySelector): UiObject2 = generateSequence(see(selector, "$selector")) { it.parent }.first { it.isCheckable }
+    private fun switch(label: String) = switch(By.text(label))
     private fun network(state: String) {
         shell("svc wifi $state")
         shell("svc data $state")
@@ -211,10 +212,10 @@ class EndToEndTest {
         Thread.sleep(8_000)
         assertEquals("an alert waits in quiet hours", null, notice(waiting))
         tab("Sources")
-        see("Also during quiet hours")
-        switch("Also during quiet hours").click()
+        val allowed = By.desc("Alerts, front door, also during quiet hours")
+        switch(allowed).click()
         waitFor("the allowed source comes through", 40) { notice(waiting) }
-        waitFor("choice shown") { true.takeIf { switch("Also during quiet hours").isChecked } }
+        waitFor("choice shown") { true.takeIf { switch(allowed).isChecked } }
         shot("sources-quiet-hours")
         tab("Settings")
         quietSwitch(true).click()

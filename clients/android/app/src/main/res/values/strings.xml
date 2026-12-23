@@ -69,6 +69,7 @@
     <string name="source_unavailable">This source can no longer send to you.</string>
 
     <string name="during_quiet_hours">Also during quiet hours</string>
+    <string name="during_quiet_hours_named">%1$s, also during quiet hours</string>
 
     <string name="quiet_hours">Quiet hours</string>
     <string name="quiet_hours_help">Choose a time each day when alerts wait, on all your devices.</string>

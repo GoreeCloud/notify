@@ -40,7 +40,7 @@ An administrator registers the app once per Identity Space. **This record still 
 | Callback | `com.goreecloud.notify:/signed-in`. The generator accepts only web and loopback addresses, and neither fits a phone app that works with anyone's server |
 | Optional permissions | `notify.inbox.read`, `notify.consents.manage`, `notify.devices.use`, and `offline_access` |
 
-`offline_access` keeps the phone signed in between uses. Without it, a phone that is off for half an hour, or simply the next day, would be signed out and miss alerts. The person or an administrator can end it at Identity at any time.
+`offline_access` keeps the phone signed in between uses. Without it, a phone that is off for half an hour, or simply the next day, would be signed out and miss alerts. It also needs Identity's role of the same name, which people normally get by default. Without that role, Identity refuses the sign-in. The person or an administrator can end it at Identity at any time.
 
 **Known risk:** Identity's tests accept each refresh token once. If the answer to a renewal gets lost on a bad connection, the app no longer has a valid one and the person must sign in again. With a renewal every few minutes this will happen now and then. Identity can allow one repeat (`refreshTokenMaxReuse` 1), which needs its own decision.
 

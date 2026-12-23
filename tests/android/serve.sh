@@ -62,10 +62,10 @@ config=json.load(open(path)); config["resource"]=resource; json.dump(config,open
 PY
 server=$(docker run -d "${sdk_args[@]}" --network "container:$cid" -v "$PWD:/src:ro" -v "$tls/client:/fixture-tls:ro" -v "$tls/out:/out:ro" -w /src "$sdk" dotnet tests/Notify.Postgres.Tests/bin/Release/net10.0/Notify.Postgres.Tests.dll --serve /out/config.json)
 for i in {1..60}; do
- if docker logs "$server" 2>/dev/null | grep -qx SERVING; then break; fi
+ if docker logs "$server" 2>/dev/null | grep -x SERVING >/dev/null; then break; fi
  if ! docker inspect "$server" >/dev/null 2>&1; then echo 'Server stopped'; exit 1; fi
  sleep 1
 done
-docker logs "$server" 2>/dev/null | grep -qx SERVING
+docker logs "$server" 2>/dev/null | grep -x SERVING >/dev/null
 export NOTIFY_PORT=$port IDENTITY_PORT=$identity_port NOTIFY_CA="$tls/ca.crt" NOTIFY_CONFIG="$tls/out/config.json"
 "$@"

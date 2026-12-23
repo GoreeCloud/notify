@@ -109,9 +109,11 @@ fun SourcesScreen(app: NotifyApp) {
                                 readableTopic(source.topic), source.enabled, { change(source, it) },
                                 enabled = changing == null && (source.enabled || source.canEnable),
                             )
+                            // Every source has this switch, so a screen reader also hears which one it belongs to.
+                            val duringQuietHours = stringResource(R.string.during_quiet_hours_named, readableTopic(source.topic))
                             if (quietHours && source.enabled) GoreeExpressiveSwitch(
                                 stringResource(R.string.during_quiet_hours), source.duringQuietHours, { change(source, true, it) },
-                                Modifier.padding(start = 24.dp), enabled = changing == null,
+                                Modifier.padding(start = 24.dp).semantics { contentDescription = duringQuietHours }, enabled = changing == null,
                             )
                             if (!source.canEnable) Text(
                                 stringResource(if (source.publisherName == null) R.string.source_unnamed else R.string.source_unavailable),
