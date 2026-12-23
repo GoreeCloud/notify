@@ -413,6 +413,9 @@ def the_sender(identity):
     done.append(tool("send-waiting"))
     check([d.returncode for d in done[-2:]] == [75, 0] and titles().count("During the outage") == 1, "an alert from an outage arrives once Notify is back")
     check(not any(s in d.stdout + d.stderr for s in sent for d in done), "the sender shows no secret or token")
+    # No phone was connected. Without this, these alerts would still be waiting in the next test.
+    mine = [e["eventId"] for e in call("GET", "/v1/notifications?limit=100", me)[1]["events"] if "title" in e["payload"]]
+    assert call("POST", "/v1/notifications/delete", me, {"eventIds": mine})[1] == {"deleted": 2}
 
 
 def main():

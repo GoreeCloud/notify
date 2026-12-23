@@ -34,11 +34,6 @@ jobs:
           test "$?" -eq 1 || exit 1
           dotnet run --no-build --project src/Notify.Cli -c Release -- match security security//alerts
           test "$?" -eq 2 || exit 1
-      - name: Sender against made-up servers, and its service files
-        run: |
-          set -euo pipefail
-          python3 -B tests/sender/run.py
-          systemd-analyze verify clients/sender/systemd/*
   postgres:
     name: postgres-foundation
     runs-on: ubuntu-latest
@@ -67,5 +62,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Sender against made-up servers, and its service files
+        run: |
+          set -euo pipefail
+          python3 -B tests/sender/run.py
+          systemd-analyze verify clients/sender/systemd/*
       - name: Server image with a real database and a throwaway Identity engine
         run: python3 -B tests/server/run.py
