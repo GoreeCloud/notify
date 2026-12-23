@@ -1,0 +1,51 @@
+package com.goreecloud.notify
+
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.goreecloud.notify.receive.ReceiverService
+import com.goreecloud.notify.ui.NotifyRoot
+import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
+import java.util.UUID
+
+class MainActivity : ComponentActivity() {
+    private var opened by mutableStateOf<UUID?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) opened = alertIn(intent)
+        val still = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        setContent {
+            GoreeCloudExpressiveTheme(customAccent = androidx.compose.ui.graphics.Color(getColor(R.color.brand)), reduceMotion = still) {
+                NotifyRoot(notify, opened) { opened = it }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!notify.state.value.needsPerson) ReceiverService.start(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        alertIn(intent)?.let { opened = it }
+    }
+
+    private fun alertIn(intent: Intent): UUID? = try {
+        intent.getStringExtra(ALERT)?.let(UUID::fromString)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    companion object {
+        const val ALERT = "alert"
+    }
+}
