@@ -60,3 +60,6 @@ Notify limits how often and how many at once each caller may call, also before i
 
 ## Development increment — server program
 One program with the endpoints, sign-in check, limits, delivery and optional housekeeping. It reads one strict settings file, keeps secrets in separate files, speaks only HTTPS, waits for Identity and the database, and changes grants, passwords and the certificate without a restart. Tested as a container with a real database and a throwaway Identity engine. No published image, issuer or deployment.
+
+## Development increment — backup and restore
+A tested way to copy the running database and restore it. An export with pg_dump cannot be used, because access records would refuse every login. A small step after a restore keeps phones from missing new alerts. No schedule and no deployment.

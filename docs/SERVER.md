@@ -86,7 +86,7 @@ Both base images are pinned by digest. The image has no shell or package manager
 ## Still needed before real use
 
 - An approved Identity with registered clients, and the founder's approval of the deployment.
-- A reviewed place for the database, with a verified backup and restore.
+- A reviewed place for the database, with scheduled copies. [BACKUP.md](BACKUP.md) has the tested method.
 - The address where people sign in, for the Android app (`MapNotifySignInMetadata`, PR #17).
 - Load tests on the real computer, monitoring of `/health/ready`, and a decision on GoreeCloud Containers as the engine.
 
