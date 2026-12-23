@@ -27,6 +27,7 @@ LEVELS = ("info", "warning", "critical")
 SCOPE = "notify.events.publish"
 NEEDED, OPTIONAL = {"notify", "issuer", "clientId", "secretFile"}, {"rootCertificate", "waitingFolder"}
 MOST_WAITING, KEEP_HOURS, LONGEST_BODY = 500, 72, 3500
+MOST_ASIDE, ASIDE_DAYS = 100, 30  # Refused and damaged alerts still hold their text.
 
 
 class Problem(Exception):
@@ -63,6 +64,14 @@ def private(path, what, folder=False):
         raise Problem(f"the {what} does not exist: {path}") from None
     if not (stat.S_ISDIR if folder else stat.S_ISREG)(info.st_mode) or info.st_uid not in (0, os.getuid()) or info.st_mode & 0o077:
         raise Problem(f"the {what} must belong to this account and be closed to everyone else: {path}")
+
+
+def remove(path):
+    try:
+        path.unlink()
+        return True
+    except OSError:
+        return False
 
 
 class Settings:
@@ -192,11 +201,15 @@ class Waiting:
     def write(self, name, value):
         """Complete or not at all, also when the power fails."""
         part = self.folder / (name + ".part")
-        with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
-            json.dump(value, file, ensure_ascii=False)
-            file.flush()
-            os.fsync(file.fileno())
-        part.replace(self.folder / name)
+        try:
+            with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+                json.dump(value, file, ensure_ascii=False)
+                file.flush()
+                os.fsync(file.fileno())
+            part.replace(self.folder / name)
+        except OSError:
+            remove(part)
+            raise
         handle = os.open(self.folder, os.O_RDONLY)
         try:
             os.fsync(handle)
@@ -209,10 +222,29 @@ class Waiting:
         for path in self.folder.glob("*.alert"):
             try:
                 alert = json.loads(path.read_text(encoding="utf-8"))
+                if not all(isinstance(alert[k], kind) for k, kind in (("key", str), ("topic", str), ("stored", (int, float)))) or not alert["payload"]:
+                    raise ValueError("incomplete")
                 found.append((alert["payload"].get("level") != "critical", path.name, path, alert))
+            except FileNotFoundError:
+                pass  # Another process sent it meanwhile.
             except (OSError, ValueError, KeyError, AttributeError, TypeError):
                 path.replace(path.with_suffix(".damaged"))
         return [(path, alert) for _, _, path, alert in sorted(found, key=lambda f: f[:2])]
+
+    def tidy(self):
+        """Remove what a sudden end left half written, and old alerts that were set aside. Returns how many of those.
+        Only for the process that is alone: nobody else can be writing then."""
+        for path in self.folder.glob("*.part"):
+            remove(path)
+        aside = []
+        for path in (*self.folder.glob("*.refused"), *self.folder.glob("*.damaged")):
+            try:
+                aside.append((path.stat().st_mtime, path))
+            except OSError:
+                pass
+        aside.sort(reverse=True)
+        limit = time.time() - ASIDE_DAYS * 86400
+        return sum(remove(path) for place, (written, path) in enumerate(aside) if place >= MOST_ASIDE or written < limit)
 
     def recent(self, alert):
         """When the same topic, title and level were last stored, or 0, and a function that remembers this one."""
@@ -247,13 +279,27 @@ def deliver(settings, waiting, said):
                 # The others would fail in the same way, except when only this topic is closed.
                 trouble = None if "this topic" in str(error) else error
                 said(f"{error}.")
+    removed = waiting.tidy()
+    if removed:
+        said(f"{removed} refused or damaged alerts were removed. They are kept for {ASIDE_DAYS} days, and at most {MOST_ASIDE} of them.")
     return left, refused
+
+
+def send_unstored(settings, alert, error, said):
+    """The last chance of an alert that the disk did not take. A full disk may be the very thing to report."""
+    said(f"The alert could not be stored ({error.strerror}). Trying to send it at once.")
+    try:
+        Notify(settings).publish(alert)
+        return SENT
+    except Problem as problem:
+        said(f"{problem}. The alert was neither stored nor sent.")
+        return FAILED
 
 
 def send(args, settings, waiting, said):
     if not TOPIC.fullmatch(args.topic):
         raise Problem("the topic may hold small letters, digits, '-' and '_', in up to eight parts separated by '/'")
-    body = sys.stdin.read(200_000) if args.body == "-" else args.body
+    body = sys.stdin.buffer.read(200_000).decode("utf-8", "replace") if args.body == "-" else args.body
     payload = {"title": clean(args.title, 200).replace("\n", " "), "body": clean(body, LONGEST_BODY), "level": args.level,
                # Alerts can arrive late, so they say when they happened. Fixed here: a repeat must be identical.
                "happened": time.strftime("%Y-%m-%d %H:%M %Z")}
@@ -270,8 +316,14 @@ def send(args, settings, waiting, said):
             said("Skipped: the same alert was sent a short time ago.")
             return SENT
         name = f"{time.time_ns():020d}-{alert['key'][:8]}.alert"
-        waiting.write(name, alert)
-        remember()
+        try:
+            waiting.write(name, alert)
+        except OSError as error:
+            return send_unstored(settings, alert, error, said)
+        try:
+            remember()
+        except OSError:
+            said("This alert could not be remembered, so it may be repeated.")
         left, refused = deliver(settings, waiting, said)
     if name in refused:
         return FAILED
@@ -340,6 +392,9 @@ def main():
     except Problem as error:
         said(f"{str(error)[0].upper()}{str(error)[1:]}.")
         return USAGE
+    except OSError as error:
+        said(f"The waiting folder cannot be used ({error.strerror}).")
+        return FAILED
 
 
 if __name__ == "__main__":
