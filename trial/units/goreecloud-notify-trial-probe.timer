@@ -1,0 +1,10 @@
+[Unit]
+Description=GoreeCloud Notify private trial: send one alert and check who gets it
+
+[Timer]
+OnCalendar=*:0/15
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

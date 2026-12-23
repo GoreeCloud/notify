@@ -6,12 +6,19 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
 
 namespace GoreeCloud.Notify.Api;
 
 public enum StreamOperation { Publish, Replay, ManageConsent, DeleteEvents, UseDevices }
-public sealed record StreamBinding(Guid Tenant, Guid Recipient, ScopedStore Store);
+public sealed record StreamBinding(Guid Tenant, Guid Recipient, ScopedStore Store)
+{
+    /// <summary>Released when the whole response has ended, including a stream.</summary>
+    internal IDisposable? Lease { get; init; }
+    /// <summary>Cancelled when the grant is removed or changed.</summary>
+    internal CancellationToken Ended { get; init; }
+}
 
 /// <summary>Trusted host boundary. Bind verified issuer/subject and operation to one scoped
 /// store and stream. Never derive this binding from request fields, unvalidated tokens,
@@ -44,6 +51,8 @@ public static class NotifyEndpoints
         group.MapPost("/notifications/delete", Delete);
         group.MapGet("/delivery-consents", ListConsent);
         group.MapPut("/delivery-consents", SetConsent);
+        group.MapGet("/quiet-hours", GetQuietHours);
+        group.MapPut("/quiet-hours", SetQuietHours);
         return group;
     }
 
@@ -62,11 +71,18 @@ public static class NotifyEndpoints
             context.Response.Headers.WWWAuthenticate = $"Bearer error=\"insufficient_scope\", scope=\"{NotifyPermissions.Required(operation).Scope}\"";
             return Error(403, "insufficient_scope");
         }
+        using var turn = (context.RequestServices.GetService<NotifyLimits>() ?? NotifyLimits.Default).Enter(context.User, operation);
+        if (turn.Refused != 0)
+        {
+            context.Response.Headers.RetryAfter = turn.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+            return Error(turn.Refused, turn.Refused == 429 ? "rate_limited" : "unavailable");
+        }
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         budget.CancelAfter(TimeSpan.FromSeconds(15));
         try
         {
             var binding = await authorizer.AuthorizeAsync(context.User, operation, budget.Token);
+            if (binding?.Lease is { } lease) context.Response.RegisterForDispose(lease);
             if (binding is null || binding.Tenant == Guid.Empty || binding.Recipient == Guid.Empty)
                 return Error(403, "forbidden");
             return await action(binding, budget.Token);
@@ -212,7 +228,8 @@ public static class NotifyEndpoints
             return Results.Json(new
             {
                 consents = sources.Select(s => new { publisher = new { id = s.Publisher, name = s.PublisherName },
-                    topic = s.Topic, enabled = s.Enabled, allowSinceUtc = s.AllowSinceUtc, canEnable = s.CanEnable }),
+                    topic = s.Topic, enabled = s.Enabled, allowSinceUtc = s.AllowSinceUtc, canEnable = s.CanEnable,
+                    duringQuietHours = s.DuringQuietHours }),
                 nextCursor = sources.Count < limit ? null : new { afterPublisher = sources[^1].Publisher, afterTopic = sources[^1].Topic }
             });
         });
@@ -225,17 +242,74 @@ public static class NotifyEndpoints
             if (document is null) return error!;
             using var owned = document;
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 3 ||
+            JsonElement quiet = default;
+            bool choice = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("duringQuietHours", out quiet);
+            if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != (choice ? 4 : 3) ||
+                (choice && quiet.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) ||
                 !root.TryGetProperty("publisher", out var publisher) || publisher.ValueKind != JsonValueKind.String ||
                 !Guid.TryParseExact(Text(publisher), "D", out var id) ||
                 !root.TryGetProperty("topic", out var topic) || topic.ValueKind != JsonValueKind.String ||
                 !root.TryGetProperty("enabled", out var enabled) || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                 return Error(400, "invalid_request");
             var change = await binding.Store.SetConsentAsync(binding.Tenant, binding.Recipient, id,
-                Text(topic), enabled.GetBoolean(), ct);
+                Text(topic), enabled.GetBoolean(), choice ? quiet.GetBoolean() : null, ct);
             return Results.Json(new { publisher = new { id, name = change.PublisherName }, topic = Text(topic),
-                enabled = change.Enabled, allowSinceUtc = change.AllowSinceUtc, changed = change.Changed });
+                enabled = change.Enabled, allowSinceUtc = change.AllowSinceUtc, changed = change.Changed,
+                duringQuietHours = change.DuringQuietHours });
         });
+
+    private static IResult Quiet(QuietHours? hours, bool quietNow) => Results.Json(new
+    {
+        enabled = hours is not null,
+        start = hours?.Start.ToString(ClockTime, CultureInfo.InvariantCulture),
+        end = hours?.End.ToString(ClockTime, CultureInfo.InvariantCulture),
+        timeZone = hours?.TimeZone,
+        quietNow
+    });
+
+    private const string ClockTime = "HH:mm";
+
+    private static Task<IResult> GetQuietHours(HttpContext context, IStreamAuthorizer authorizer)
+        => WithBinding(context, authorizer, StreamOperation.ManageConsent, async (binding, ct) =>
+        {
+            var request = context.Request;
+            if (request.ContentLength > 0 || request.Headers.ContainsKey("Transfer-Encoding") || request.Query.Count != 0)
+                return Error(400, "invalid_request");
+            var found = await binding.Store.GetQuietHoursAsync(binding.Tenant, binding.Recipient, ct);
+            return Quiet(found?.Hours, found?.QuietNow ?? false);
+        });
+
+    // Turning quiet hours off takes nothing but the flag, because the stored times are deleted.
+    private static Task<IResult> SetQuietHours(HttpContext context, IStreamAuthorizer authorizer)
+        => WithBinding(context, authorizer, StreamOperation.ManageConsent, async (binding, ct) =>
+        {
+            if (context.Request.Query.Count != 0) return Error(400, "invalid_request");
+            var (document, error) = await ReadBody(context.Request, ct);
+            if (document is null) return error!;
+            using var owned = document;
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("enabled", out var enabled) ||
+                enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                root.EnumerateObject().Count() != (enabled.GetBoolean() ? 4 : 1))
+                return Error(400, "invalid_request");
+            if (!enabled.GetBoolean())
+            {
+                await binding.Store.ClearQuietHoursAsync(binding.Tenant, binding.Recipient, ct);
+                return Quiet(null, false);
+            }
+            if (!Time(root, "start", out var start) || !Time(root, "end", out var end) ||
+                !root.TryGetProperty("timeZone", out var zone) || zone.ValueKind != JsonValueKind.String)
+                return Error(400, "invalid_request");
+            var hours = new QuietHours(start, end, Text(zone));
+            return Quiet(hours, await binding.Store.SetQuietHoursAsync(binding.Tenant, binding.Recipient, hours, ct));
+        });
+
+    private static bool Time(JsonElement root, string name, out TimeOnly time)
+    {
+        time = default;
+        return root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String &&
+            TimeOnly.TryParseExact(Text(value), ClockTime, CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+    }
 
     /// <summary>Escapes that are not valid text (such as a lone surrogate) are caller errors.</summary>
     internal static string Text(JsonElement value)

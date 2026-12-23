@@ -54,3 +54,18 @@ jobs:
           persist-credentials: false
       - name: Locked packages, signature and advisory checks, isolated adapter fixture
         run: bash tests/postgres/run-adapter.sh
+  server:
+    name: server-end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Sender against made-up servers, and its service files
+        run: |
+          set -euo pipefail
+          python3 -B tests/sender/run.py
+          systemd-analyze verify clients/sender/systemd/*
+      - name: Server image with a real database and a throwaway Identity engine
+        run: python3 -B tests/server/run.py

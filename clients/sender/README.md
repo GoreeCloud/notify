@@ -1,0 +1,66 @@
+# Sender
+
+`gc_notify.py` sends alerts to Notify from a server or a script. It is one file and needs only Python 3.9 or newer on Linux. **It is not installed anywhere yet,** because Notify has no real host so far.
+
+## What it promises
+
+- **An alert is stored first** in a private folder, and leaves it only after Notify accepted it. It survives an outage, a restart and a sudden end of the program.
+- **No duplicates.** Every repeat uses the same key and the same text, also when an answer got lost.
+- **Critical alerts go first,** then the oldest.
+- **Nothing is shown.** Messages and errors never hold alert text, a token or a secret.
+- **It trusts nobody by accident.** Only HTTPS with a checked certificate, no redirects, no proxy, and no secret file that others can read.
+
+An alert that waited for 72 hours is dropped, with a message. At most 500 can wait. Stored alerts are plain text that only this account can read.
+
+## Settings
+
+`~/.config/goreecloud-notify-sender/settings.json`:
+
+```json
+{
+  "notify": "https://notify.example.invalid",
+  "issuer": "https://identity.example.invalid/realms/family",
+  "clientId": "attic-server",
+  "secretFile": "/home/me/.config/goreecloud-notify-sender/secret",
+  "rootCertificate": "/home/me/.config/goreecloud-notify-sender/ca.crt"
+}
+```
+
+`rootCertificate` is needed only for a private certificate authority. `waitingFolder` moves the private folder from `~/.local/state/goreecloud-notify-sender`. The sender needs its own service account in Identity with `notify.events.publish`, a grant for each topic, and a name that people can recognize. See [SIGN-IN.md](../../docs/SIGN-IN.md) and [CONSENT.md](../../docs/CONSENT.md). People receive its alerts only after they allowed it.
+
+## Use
+
+```sh
+gc-notify check
+gc-notify send --topic servers/backup --title "Backup failed" --body "The drive is full" --level critical
+journalctl -u backup -n 20 | gc-notify send --topic servers/backup --title "Backup failed" --body -
+gc-notify send --topic servers/disk --title "Disk almost full" --repeat-after 360
+gc-notify send-waiting
+gc-notify status
+```
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Sent, or skipped because of `--repeat-after` |
+| 1 | Notify refused it for good. It is set aside in the folder |
+| 2 | Wrong use or settings. Nothing was stored |
+| 75 | Stored, and sent later |
+
+Each alert also says when it happened, because it can arrive late. Text longer than 3,500 characters is shortened. **Logs can hold private data,** so think before you pipe one into an alert.
+
+## When a service fails
+
+The files in `systemd/` are for user services, with the program installed as `~/.local/bin/gc-notify`:
+
+- `goreecloud-notify-failure@.service` tells you that a service failed, at most once an hour for each service. Add `OnFailure=goreecloud-notify-failure@%n.service` to the `[Unit]` part of that service.
+- `goreecloud-notify-waiting.timer` sends what is waiting every five minutes.
+
+## Limits
+
+- It cannot report that its own server is off or without a network. Something else has to watch for that.
+- After a refusal for a missing permission it keeps trying until the alert is 72 hours old.
+- The service files were checked for mistakes, but not yet run by a real failing service.
+
+## Verification
+
+`python3 tests/sender/run.py` runs 53 checks against made-up servers, with lost answers, outages, sudden ends, eight senders at once and wrong settings. `tests/server/run.py` runs the sender against the real Notify server and a real Identity engine, also while Notify is stopped.

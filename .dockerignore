@@ -1,0 +1,7 @@
+*
+!src/**
+!engines/**
+!LICENSE
+!tests/Notify.Postgres.Tests/NuGet.Config
+**/bin/
+**/obj/

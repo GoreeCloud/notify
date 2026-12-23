@@ -25,3 +25,15 @@ The sender for connected devices and its endpoints (registration, removal, strea
 Delivery consent and payload preparation candidate independently tested on protected main baseline (separate from REST draft). Next: reviewed provider engine extraction/qualification, channel/device subscriptions, retention for finished outbox rows and history, bounded delivery processor, provider idempotency and failure recovery, Identity activation. No external sender.
 
 The access-token check and the five approved permissions are implemented and tested with an in-memory issuer. Next: run the check against the real Identity engine, then an approved issuer and a host. See SIGN-IN.md.
+
+Call limits and grant changes without a restart are implemented and tested. The access-token check also passed against the real Identity engine. Next: a host that uses these parts, still without a live issuer. See OPERATIONS.md.
+
+The server program puts the finished parts together and is tested as a container with a disposable Identity engine and database. Next: the sign-in address for apps from PR #17, then a staging plan with a verified backup. Real use still waits for an approved Identity. See SERVER.md.
+
+Copying the running database and restoring it under the real server are tested. Next: a package for a private trial with made-up accounts, rehearsed on a disposable machine. See BACKUP.md.
+
+A sender for servers and scripts is implemented and tested against the real server. Next: a real host and an approved Identity, then a service account for each GoreeCloud server. See clients/sender/README.md.
+
+The private trial package installs, checks, copies, restores and removes everything with made-up accounts, and is rehearsed twice on a disposable machine. Next: founder approval to install it on Home Server for seven days. See trial/README.md.
+
+Quiet hours are implemented and tested on the server. Next: a screen for them in the Android app, once the sign-in work of PR #17 is merged. See QUIET-HOURS.md.

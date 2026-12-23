@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GoreeCloud.Notify.Api;
 using GoreeCloud.Notify.Identity;
 using Microsoft.IdentityModel.Tokens;
 
@@ -30,6 +31,7 @@ internal sealed class FakeIssuer : HttpMessageHandler
     };
     internal Func<JsonObject, JsonNode?> Answer = live => live;
     internal Func<string, HttpResponseMessage?> Override = _ => null;
+    internal Task Hold = Task.CompletedTask;
     internal int KeyRequests, Introspections;
     internal readonly FakeClock Clock = new();
 
@@ -41,10 +43,11 @@ internal sealed class FakeIssuer : HttpMessageHandler
         return new() { ["kty"] = "RSA", ["kid"] = kid, ["use"] = use, ["alg"] = alg, ["n"] = Base64UrlEncoder.Encode(p.Modulus!), ["e"] = Base64UrlEncoder.Encode(p.Exponent!) };
     }
 
-    internal AccessTokenOptions Options(TimeSpan? cache = null, TimeSpan? cooldown = null) => new()
+    internal AccessTokenOptions Options(TimeSpan? cache = null, TimeSpan? cooldown = null, CallRate? checks = null, int atOnce = 64) => new()
     {
         Issuer = Issuer, ApiSecret = Secret, Handler = this, Clock = Clock,
         Callers = new Dictionary<string, CallerType> { [Person] = CallerType.Person, [Service] = CallerType.Service },
+        CallerChecks = checks ?? new(400, 40), MaxConcurrentChecks = atOnce,
         KeyCache = cache ?? AccessTokenVerifier.MaxKeyCache, KeyCooldown = cooldown ?? AccessTokenVerifier.MaxKeyCooldown
     };
 
@@ -84,6 +87,7 @@ internal sealed class FakeIssuer : HttpMessageHandler
         if (address.EndsWith("/certs", StringComparison.Ordinal)) Interlocked.Increment(ref KeyRequests);
         if (address.EndsWith("/introspect", StringComparison.Ordinal)) Interlocked.Increment(ref Introspections);
         if (Override(address) is { } other) return other;
+        if (address.EndsWith("/introspect", StringComparison.Ordinal)) await Hold.WaitAsync(cancellationToken);
         if (address == Issuer + "/.well-known/openid-configuration") return Json(Metadata);
         if (address == Issuer + "/protocol/openid-connect/certs") return Json(new JsonObject { ["keys"] = Keys.DeepClone() });
         if (address != Issuer + "/protocol/openid-connect/token/introspect" || request.Method != HttpMethod.Post) return new(HttpStatusCode.NotFound);

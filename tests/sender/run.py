@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""The sender against made-up Identity and Notify servers on this machine. Needs Python and OpenSSL only."""
+import http.server
+import json
+import os
+from pathlib import Path
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+
+TOOL = Path(__file__).resolve().parents[2] / "clients/sender/gc_notify.py"
+work = Path(tempfile.mkdtemp())
+work.chmod(0o700)
+SECRET, TOKEN, TITLE, BODY = "made-up-client-word", "made-up-access-word", "Backup of the attic failed", "Drive 3 äöü 🚨 is full"
+checks = 0
+
+
+def check(value, label):
+    global checks
+    if not value:
+        raise SystemExit("FAIL " + label)
+    checks += 1
+    print("PASS sender " + label)
+
+
+def openssl(*args):
+    subprocess.run(["openssl", *map(str, args)], check=True, capture_output=True)
+
+
+for ca in ("ca", "other"):
+    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", f"/CN={ca}", "-keyout", work / f"{ca}.key", "-out", work / f"{ca}.crt", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-keyout", work / "tls.key", "-out", work / "tls.csr")
+(work / "ext").write_text("subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature,keyEncipherment\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n")
+openssl("x509", "-req", "-in", work / "tls.csr", "-CA", work / "ca.crt", "-CAkey", work / "ca.key", "-CAcreateserial", "-days", "1", "-extfile", work / "ext", "-out", work / "tls.crt")
+
+
+class Server(http.server.BaseHTTPRequestHandler):
+    """Both servers in one. `plan` holds the next answers of Notify; without one it accepts."""
+    protocol_version = "HTTP/1.1"
+    plan, asked, accepted, tokens, signs = [], [], {}, 0, []
+
+    def log_message(self, *args):
+        pass
+
+    def answer(self, status, body, headers=()):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        for name, value in headers:
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/realms/home/.well-known/openid-configuration":
+            return self.answer(200, {"issuer": issuer, "token_endpoint": issuer + "/token"})
+        self.answer(200 if self.path == "/health/ready" else 404, {})
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path == "/realms/home/token":
+            Server.tokens += 1
+            Server.signs.append(dict(urllib.parse.parse_qsl(body.decode())))
+            return self.answer(200, {"access_token": f"{TOKEN}-{Server.tokens}"}) if Server.signs[-1]["client_secret"] == SECRET else self.answer(401, {"error": SECRET})
+        if self.path != "/v1/notifications":
+            return self.answer(404, {})
+        key = self.headers["Idempotency-Key"]
+        Server.asked.append((key, body, self.headers["Authorization"]))
+        step = Server.plan.pop(0) if Server.plan else "accept"
+        if step == "never answer":
+            return time.sleep(30)
+        if step in ("accept", "accept and hang up"):
+            if Server.accepted.setdefault(key, body) != body:
+                return self.answer(409, {"error": "idempotency_conflict"})
+            if step == "accept":
+                return self.answer(201, {"eventId": "e", "created": True})
+            self.close_connection = True
+            return self.connection.shutdown(2)
+        self.answer(step, {"error": "x"}, [("Retry-After", "1")] if step == 429 else [("Location", notify + "/elsewhere")] if step == 307 else [])
+
+
+httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain(work / "tls.crt", work / "tls.key")
+httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+notify = f"https://localhost:{httpd.server_address[1]}"
+issuer = notify + "/realms/home"
+folder = work / "waiting"
+(work / "word").write_text(SECRET + "\n")
+(work / "word").chmod(0o600)
+good = {"notify": notify, "issuer": issuer, "clientId": "attic", "secretFile": str(work / "word"), "rootCertificate": str(work / "ca.crt"), "waitingFolder": str(folder)}
+shown = []
+
+
+def tool(*args, settings=good, feed=None):
+    (work / "settings.json").write_text(json.dumps(settings) if not isinstance(settings, str) else settings)
+    done = subprocess.run([sys.executable, "-I", "-B", str(TOOL), "--settings", str(work / "settings.json"), *args], capture_output=True, text=True, input=feed, timeout=60,
+                          env={"HOME": str(work), "PATH": os.environ["PATH"], "LANG": "C.UTF-8", "HTTPS_PROXY": "http://127.0.0.1:9"})
+    shown.append(done.stdout + done.stderr)
+    assert "Traceback" not in done.stderr, done.stderr
+    return done
+
+
+def send(title=TITLE, *more, topic="servers/backup", settings=good, feed=None):
+    return tool("send", "--topic", topic, "--title", title, *more, settings=settings, feed=feed)
+
+
+def waiting(kind="alert"):
+    return sorted(folder.glob("*." + kind))
+
+
+def reset(*plan):
+    Server.plan, Server.asked, Server.accepted, Server.tokens, Server.signs = list(plan), [], {}, 0, []
+
+
+# The ordinary way.
+check(tool("check").returncode == 0 and not Server.asked, "check signs in and sends nothing")
+done = send(TITLE, "--body", BODY, "--level", "critical")
+sent = json.loads(Server.asked[0][1])
+check(done.returncode == 0 and done.stdout + done.stderr == "" and not waiting(), "an alert is sent in silence and nothing stays behind")
+check(sent["topic"] == "servers/backup" and set(sent) == {"topic", "payload"} and {k: sent["payload"][k] for k in ("title", "body", "level")} == {"title": TITLE, "body": BODY, "level": "critical"}
+      and sent["payload"]["happened"][:2] == "20", "topic, title, text, level and time arrive intact")
+check(Server.signs[-1] == {"grant_type": "client_credentials", "client_id": "attic", "client_secret": SECRET, "scope": "notify.events.publish"} and Server.asked[0][2] == f"Bearer {TOKEN}-2", "it asks only for the permission to publish")
+send("From a pipe\n second line", "--body", "-", feed="line one\r\nline two\x07\x00\n" + "ü" * 9000)
+pipe = json.loads(Server.asked[-1][1])["payload"]
+check(pipe["title"] == "From a pipe  second line" and pipe["body"].startswith("line one\nline two\nü") and pipe["body"].endswith("… (shortened)") and len(Server.asked[-1][1]) < 16384, "text from a pipe is cleaned and shortened")
+
+# Outages, and answers that get lost.
+for plan, label in (([503], "Notify is not ready"), (["accept and hang up"], "the connection breaks after Notify accepted the alert"), ([307], "a redirect is not followed"), ([403], "the permission is still missing"),
+                    ([429] * 4, "Notify stays too busy"), ([500], "Notify has a fault")):
+    reset(*plan)
+    done = send()
+    check(done.returncode == 75 and len(waiting()) == 1 and "stored and will be sent later" in done.stderr, f"{label}: the alert is kept")
+    done = tool("send-waiting")
+    keys = {(key, body) for key, body, _ in Server.asked}
+    check(done.returncode == 0 and not waiting() and len(keys) == 1 and len(Server.accepted) == 1, f"{label}: sent later with the same key and text, and accepted once")
+reset(429, 429)
+check(send().returncode == 0 and len(Server.asked) == 3, "a short limit is waited out")
+
+
+def titles():
+    return [json.loads(body)["payload"]["title"] for _, body, _ in Server.asked]
+
+
+reset(503)
+send("one")
+Server.plan = [503]
+send("two")
+check(len(waiting()) == 2 and titles() == ["one", "one"], "after the first failure the others are not tried for nothing")
+reset()
+check(send("three", "--level", "critical").returncode == 0 and titles() == ["three", "one", "two"] and Server.tokens == 1 and not waiting(), "the next alert takes the waiting ones along, critical first, with one sign-in")
+reset(503)
+send("one")
+Server.plan = [503]
+send("two")
+reset("accept", 401)
+check(tool("send-waiting").returncode == 0 and Server.tokens == 2 and len(Server.accepted) == 2, "a token that ran out is renewed once")
+reset(403)
+send("closed", topic="servers/closed")
+reset(403)
+check(send("open").returncode == 0 and len(waiting()) == 1 and titles() == ["closed", "open"], "one topic without permission does not hold back the others")
+waiting()[0].unlink()
+
+# Alerts that will never be accepted, and alerts that are too old.
+reset(400)
+done = send("impossible")
+check(done.returncode == 1 and not waiting() and len(waiting("refused")) == 1 and "refused the alert (400)" in done.stderr, "a refused alert is reported and set aside")
+reset()
+check(tool("send-waiting").returncode == 0 and not Server.asked, "and it is not tried again")
+reset(503)
+send("old")
+old = json.loads(waiting()[0].read_text())
+waiting()[0].write_text(json.dumps({**old, "stored": time.time() - 73 * 3600}))
+(folder / "1.alert").write_text('{"half')
+(folder / "1.alert").chmod(0o600)
+reset()
+done = tool("send-waiting")
+check(done.returncode == 0 and not Server.asked and not waiting() and "72 hours" in done.stderr and len(waiting("damaged")) == 1, "an alert that waited three days is dropped and said so, and a damaged file is set aside")
+
+# Repeats of the same trouble.
+reset()
+check(send("again", "--repeat-after", "60").returncode == 0 and len(Server.asked) == 1, "the first of several equal alerts is sent")
+done = send("again", "--body", "other text", "--repeat-after", "60")
+check(done.returncode == 0 and "Skipped" in done.stderr and len(Server.asked) == 1, "the same trouble soon afterwards is skipped")
+send("again", "--repeat-after", "60", "--level", "critical")
+send("again", "--repeat-after", "60", topic="servers/other")
+check(len(Server.asked) == 3, "but not when it became worse or concerns something else")
+recent = json.loads((folder / "recent.json").read_text())
+(folder / "recent.json").write_text(json.dumps({k: v - 3601 for k, v in recent.items()}))
+check(send("again", "--repeat-after", "60").stderr == "" and len(Server.asked) == 4, "and not when enough time has passed")
+
+# Several at once, and a sudden end.
+reset()
+(work / "settings.json").write_text(json.dumps(good))
+crowd = [subprocess.Popen([sys.executable, "-I", "-B", str(TOOL), "--settings", str(work / "settings.json"), "send", "--topic", "servers/crowd", "--title", f"crowd {n}"], stderr=subprocess.PIPE) for n in range(8)]
+check([p.wait(60) for p in crowd] == [0] * 8 and sorted(titles()) == [f"crowd {n}" for n in range(8)] and not waiting(), "eight senders at once send eight alerts, each once")
+reset("never answer")
+victim = subprocess.Popen([sys.executable, "-I", "-B", str(TOOL), "--settings", str(work / "settings.json"), "send", "--topic", "servers/backup", "--title", "sudden end"])
+until = time.time() + 20
+while not Server.asked and time.time() < until:
+    time.sleep(0.05)
+victim.kill()
+victim.wait()
+key = Server.asked[0][0]
+check(len(waiting()) == 1 and tool("send-waiting").returncode == 0 and Server.asked[-1][0] == key and len(Server.accepted) == 1, "a sender that is killed while sending loses nothing")
+
+# Doubtful servers and settings.
+for change, label in (({"rootCertificate": str(work / "other.crt")}, "certificate is not trusted"), ({"notify": "https://localhost:9"}, "no connection"), ({"issuer": notify + "/realms/other"}, "Identity answered 404")):
+    reset()
+    done = send(settings={**good, **change})
+    check(done.returncode == 75 and label in done.stderr and not Server.accepted, f"kept: {label}")
+    check(tool("send-waiting").returncode == 0 and len(Server.accepted) == 1, "and sent once that is repaired")
+(work / "wrong").write_text("something else")
+(work / "wrong").chmod(0o600)
+reset()
+done = send(settings={**good, "secretFile": str(work / "wrong")})
+check(done.returncode == 75 and "did not accept this sender (401)" in done.stderr and not Server.asked, "a wrong secret never reaches Notify")
+(work / "word").chmod(0o644)
+done = tool("send-waiting")
+check(done.returncode == 75 and "closed to everyone else" in done.stderr, "a secret that others can read is not used")
+(work / "word").chmod(0o600)
+tool("send-waiting")
+reset()
+for change, label in (({"notify": notify.replace("https", "http")}, "address without encryption"), ({"notify": notify + "/x"}, "path in the address"), ({"issuer": "https://me:word@localhost/realms/home"}, "password in an address"),
+                      ({"extra": "x"}, "unknown setting"), ({"clientId": ""}, "empty setting"), ({"secretFile": "word"}, "relative path"), ({"rootCertificate": str(work / "word")}, "file that is no certificate")):
+    check(send(settings={**good, **change}).returncode == 2, "refused settings: " + label)
+check(send(settings="{").returncode == 2 and send(settings={k: v for k, v in good.items() if k != "issuer"}).returncode == 2, "refused settings: broken and incomplete")
+for topic in ("Servers/backup", "servers//backup", "/servers", "servers/", "a" * 65, "servers/backup\n", "/".join("a" * 9)):
+    assert send(topic=topic).returncode == 2, topic
+check(send("  \n ").returncode == 2 and send("x", "--repeat-after", "0").returncode == 2 and not Server.asked and not waiting(), "impossible topics, an empty title and an impossible time are refused")
+check(oct(folder.stat().st_mode)[-3:] == "700" and all(oct(f.stat().st_mode)[-3:] == "600" for f in folder.iterdir()), "only this account can read what is stored")
+folder.chmod(0o755)
+check(send().returncode == 2 and not Server.asked, "a folder that others can read is not used")
+folder.chmod(0o700)
+for number in range(500):
+    (folder / f"{number:020d}-x.alert").write_text(json.dumps({"key": f"k{number}", "topic": "servers/flood", "payload": {"title": "flood", "level": "info"}, "stored": time.time()}))
+done = send("one too many")
+check(done.returncode == 2 and "500 alerts are waiting" in done.stderr, "a flood does not fill the disk")
+counted = json.loads(tool("status").stdout)
+check(counted["waiting"] == 500 and counted["refused"] == 1 and counted["damaged"] == 1, "status counts and shows no text")
+everything = "".join(shown)
+check(not any(word in everything for word in (SECRET, TOKEN, TITLE, "Drive 3", "sudden end", "impossible")), "no secret, token or alert text was ever shown")
+print(f"SENDER_TEST_PASSED {checks} checks")
+httpd.shutdown()
+subprocess.run(["rm", "-r", str(work)], check=True)

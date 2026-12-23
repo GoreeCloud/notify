@@ -57,3 +57,27 @@ Native app that receives alerts over its own connection, with inbox, sources, de
 
 ## Development increment — sign-in for the Android app
 The app signs in through GoreeCloud Identity in the phone's browser, renews its access by itself and ends it on sign-out. The server tells apps where to sign in. Replaces the pasted test token. Tested on emulators against a throwaway Identity engine. The app's registration at Identity is not approved yet.
+
+## Development increment — limits and access changes
+Notify limits how often and how many at once each caller may call, also before it asks Identity, and answers 429 with a waiting time. Access can be added, removed or given a new credential without a restart: running calls finish and a removed person's alert stream ends at once. No new packages and no database change.
+
+## Development increment — server program
+One program with the endpoints, sign-in check, limits, delivery and optional housekeeping. It reads one strict settings file, keeps secrets in separate files, speaks only HTTPS, waits for Identity and the database, and changes grants, passwords and the certificate without a restart. Tested as a container with a real database and a throwaway Identity engine. No published image, issuer or deployment.
+
+## Development increment — backup and restore
+A tested way to copy the running database and restore it. An export with pg_dump cannot be used, because access records would refuse every login. A small step after a restore keeps phones from missing new alerts. No schedule and no deployment.
+
+## Development increment — private trial package
+One program that installs, tests, watches and removes a seven-day trial with made-up accounts, including encrypted nightly copies that are restored and tested at once. Rehearsed on a disposable machine only. Not installed anywhere.
+
+## Development increment — the private trial pauses when memory is low
+On Home Server, builds from other work pushed free memory below the limit, and the trial stopped for good after 21 minutes. It now gives its memory back, and resumes by itself. Leaks still stop it for good.
+
+## Development increment — a sender for servers and scripts
+One Python file that stores an alert first and then sends it with a service account. Outages, lost answers and sudden ends lose nothing and create no duplicates. Service files report failed services. Not installed anywhere.
+
+## Development increment — a skipped copy no longer passes the trial's check
+On Home Server the check said PASS although too little memory was free and no copy was made. It now fails in that case. The report counts at most one good copy for each day.
+
+## Development increment — quiet hours
+A person can set one daily period in which alerts wait, and choose sources that may deliver anyway. Migration 012. Waiting costs no attempt, local time and clock changes are followed, and turning it off deletes the times. No app screen yet, nothing deployed.

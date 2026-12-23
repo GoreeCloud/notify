@@ -58,6 +58,43 @@ internal static class ConnectedFixture
 
         await Consent(Home, true);
         await Consent(Away, true);
+
+        // Quiet hours around this moment. First, while nothing else is waiting.
+        {
+            var night = new DeviceHub();
+            using var phone = night.Connect(Tenant, Home, Guid.NewGuid())!;
+            var sleeper = new DeliveryWorker(store, night, Tenant, Fast);
+            Task<bool> Quiet() => owner.Store.SetQuietHoursAsync(Tenant, Home, Around(-60, 60));
+            async Task<long> Arrives(Guid id)
+            {
+                var pass = sleeper.RunOnceAsync(default);
+                var item = await Next(phone);
+                if (item is null || item.EventId != id) return 0;
+                phone.Confirm(id, item.Generation);
+                return await pass == DeliveryStep.Delivered ? item.Generation : 0;
+            }
+            Check(await Quiet(), "quiet hours begin at once");
+            var asleep = await Publish(Home, "quiet-1");
+            for (int i = 0; i < 12; i++) if (await sleeper.RunOnceAsync(default) != DeliveryStep.Idle) throw new Exception("FAIL quiet pass");
+            await owner.Store.SetConsentAsync(Tenant, Home, Source, Topic, true, duringQuietHours: true);
+            Check(await Arrives(asleep) == 1, "an alert that waited lost no attempt and arrives once its source may deliver during quiet hours");
+            await owner.Store.SetConsentAsync(Tenant, Home, Source, Topic, true, duringQuietHours: false);
+            await owner.Store.ClearQuietHoursAsync(Tenant, Home);
+            var late = await Publish(Home, "quiet-2");
+            var falling = new HookedStore(store) { AfterClaim = Quiet };
+            Check(await new DeliveryWorker(falling, night, Tenant, Fast).RunOnceAsync(default) == DeliveryStep.Withheld && await Next(phone, 200) is null
+                && await sleeper.RunOnceAsync(default) == DeliveryStep.Idle, "quiet hours that begin before sending withhold content");
+            Check(!await owner.Store.SetQuietHoursAsync(Tenant, Home, Around(60, 120)) && await Arrives(late) == 2, "the alert arrives outside quiet hours");
+            Check(await owner.Store.ClearQuietHoursAsync(Tenant, Home) && !await owner.Store.ClearQuietHoursAsync(Tenant, Home)
+                && await owner.Store.GetQuietHoursAsync(Tenant, Home) is null, "turning quiet hours off forgets them");
+
+            static QuietHours Around(int from, int to)
+            {
+                var now = DateTime.UtcNow;
+                TimeOnly Minute(int offset) { var t = now.AddMinutes(offset); return new(t.Hour, t.Minute); }
+                return new(Minute(from), Minute(to), "UTC");
+            }
+        }
         var hub = new DeviceHub();
         var worker = new DeliveryWorker(store, hub, Tenant, Fast);
 

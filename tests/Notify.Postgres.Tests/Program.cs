@@ -5,6 +5,7 @@ using Npgsql;
 if (args is ["--identity"]) { await IdentityFixture.RunAsync(); return; }
 if (args is ["--engine-check"]) { await EngineCheck.RunAsync(); return; }
 if (args is ["--identity-api"]) { await IdentityApiFixture.RunAsync(); return; }
+if (args is ["--operations"]) { await OperationsFixture.RunAsync(); return; }
 if (args is ["--http-api"]) { await HttpFixture.RunAsync(); return; }
 if (args is ["--serve", var configFile]) { await ServeFixture.RunAsync(configFile); return; }
 if (args is ["--device-http"]) { await DeviceHttpFixture.RunAsync(); return; }

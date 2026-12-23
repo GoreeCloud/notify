@@ -36,7 +36,7 @@ Removing a device ends its stream at once on the same server, and at the next ch
 - Register one `DeviceHub` and share it with the `DeliveryWorker`.
 - Use a token validator that sets the ticket's `ExpiresUtc`. Without it, only the maximum duration ends a stream.
 - Turn off response buffering and idle timeouts under 60 seconds in any proxy in front.
-- Limit connections and request rates. This module limits only devices.
+- Limit connections. Call limits are built in; see [OPERATIONS.md](OPERATIONS.md).
 
 ## Migration 010
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Send alerts that GoreeCloud Notify could not take before
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B %h/.local/bin/gc-notify send-waiting
+SuccessExitStatus=75
+TimeoutStartSec=600
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
