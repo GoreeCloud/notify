@@ -568,7 +568,7 @@ def install(args):
     (HOME / "image" / roots.pop()).rename(HOME / "image/identity")
     for path in (HOME / "image/identity/bin").glob("*.sh"):
         path.chmod(0o755)
-    run("docker", "build", "--quiet", "--tag", IDENTITY_IMAGE, HOME / "image", timeout=1200)
+    run("docker", "build", "--quiet", "--tag", IDENTITY_IMAGE, "--file", HOME / "image/Containerfile", HOME / "image", timeout=1200)
     shutil.rmtree(HOME / "image")  # Now in the image.
     run("docker", "build", "--quiet", "--tag", SERVER_IMAGE, "--file", repository / "src/Notify.Server/Containerfile", repository, timeout=1200)
     compose("--profile", "restore", "pull", "--quiet", "--ignore-buildable", "identity-database", "database")
