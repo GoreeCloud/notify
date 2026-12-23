@@ -1,0 +1,70 @@
+name: Rehearse the private trial
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - trial/**
+      - src/**
+      - storage/postgres/**
+      - engines/**
+      - .github/workflows/trial.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    name: trial-rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      # The Identity revision that the trial record names.
+      IDENTITY: 0d35767660b6bd2e274be62fbd35d1246d3e8bb1
+      KOPIA_SHA256: 416d0f84a3dbb321a8b2d8f0997b1a0a6e915babe79ee76fa6e4d2bd1e1c5178
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/identity
+          ref: ${{ env.IDENTITY }}
+          path: .identity
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.9.0'
+      - name: Build Identity's server
+        working-directory: .identity/engines/keycloak
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$IDENTITY"
+          ./mvnw -B -q -pl quarkus/deployment,quarkus/dist -am clean install -DskipTests
+      - name: Get the Kopia release that Home Server uses
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/kopia.tar.gz" https://github.com/kopia/kopia/releases/download/v0.23.1/kopia-0.23.1-linux-x64.tar.gz
+          echo "$KOPIA_SHA256  $RUNNER_TEMP/kopia.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/kopia.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 kopia-0.23.1-linux-x64/kopia
+      - name: Install, check, copy, restore, crash and remove, twice
+        run: |
+          set -euo pipefail
+          # Let user services run and use their own restrictions, as on Home Server.
+          sudo loginctl enable-linger "$USER"
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 20); do systemctl --user list-units >/dev/null 2>&1 && break; sleep 1; done
+          TRIAL_IDENTITY_ZIP=$(echo "$PWD"/.identity/engines/keycloak/quarkus/dist/target/*.zip)
+          export TRIAL_IDENTITY_ZIP TRIAL_IDENTITY_SOURCE="$PWD/.identity" TRIAL_KOPIA="$RUNNER_TEMP/kopia"
+          python3 -B trial/rehearse.py
+      - name: Show why the rehearsal failed
+        if: failure()
+        run: |
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          state=~/.local/share/goreecloud/notify-trial/state
+          systemctl --user --no-pager status 'goreecloud-notify-trial-*' || true
+          tail -n 30 $state/logs/device.log $state/copies.jsonl $state/results.jsonl || true
+          for part in notify database identity identity-database restored-database restored-notify; do echo "== $part"; docker logs --tail 30 goreecloud-notify-trial-$part-1 2>&1 || true; done

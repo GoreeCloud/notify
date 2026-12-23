@@ -1,0 +1,10 @@
+[Unit]
+Description=GoreeCloud Notify private trial: send one alert and check who gets it
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B @HOME@/trial.py probe
+TimeoutStartSec=300
+MemoryMax=128M
+UMask=0077
+NoNewPrivileges=yes
