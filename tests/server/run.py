@@ -85,9 +85,17 @@ def openssl(*args):
 def certificate(name):
     """A server certificate for localhost from this run's own authority."""
     openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=" + name, "-keyout", str(work / f"{name}.key"), "-out", str(work / f"{name}.csr"))
-    (work / "ext").write_text("subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n")
+    (work / "ext").write_text("subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:false\n"
+                            "keyUsage=critical,digitalSignature,keyEncipherment\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n")
     openssl("x509", "-req", "-in", str(work / f"{name}.csr"), "-CA", str(etc / "ca.crt"), "-CAkey", str(work / "ca.key"), "-CAcreateserial",
             "-days", "1", "-extfile", str(work / "ext"), "-out", str(work / f"{name}.crt"))
+
+
+def trusted():
+    """Trusts this run's authority only, with the strict rules that newer Python versions apply by default."""
+    context = ssl.create_default_context(cafile=etc / "ca.crt")
+    context.verify_flags |= ssl.VERIFY_X509_STRICT
+    return context
 
 
 def use_certificate(name):
@@ -159,7 +167,7 @@ class Identity:
     """A disposable engine with one Space. The records follow Identity's generator, integrations/oidc/service_access.py."""
 
     def __init__(self):
-        self.tls = ssl.create_default_context(cafile=etc / "ca.crt")
+        self.tls = trusted()
         self.admin_password, self.password, self.api_secret, self.publisher_secret = (secrets.token_urlsafe(32) for _ in range(4))
         sent.extend([self.admin_password, self.password, self.api_secret, self.publisher_secret])
 
@@ -172,12 +180,18 @@ class Identity:
         docker("run", "-d", "--name", RUN + "-identity", "--network", f"container:{RUN}-db", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "512",
                "--memory", "1536m", "--user", f"{os.getuid()}:0", "--env-file", str(work / "engine.env"), "-v", f"{work / 'engine'}:/tls:ro", KEYCLOAK, "start-dev")
 
+        last = ["no answer"]
+
         def up():
             try:
                 return self.call("GET", "/realms/master/.well-known/openid-configuration") is not None
-            except (urllib.error.URLError, OSError):
+            except (urllib.error.URLError, OSError) as error:
+                last[0] = str(error)
                 return False
-        until(up, 180, "Identity engine")
+        try:
+            until(up, 180, "Identity engine")
+        except SystemExit as error:
+            raise SystemExit(f"{error} ({last[0]})\n" + docker("logs", "--tail", "15", RUN + "-identity", ok=False).stdout) from None
 
     def open(self, method, url, body=None, form=None, headers=None, jar=None):
         headers, data = {"Accept": "application/json", **(headers or {})}, None
@@ -284,7 +298,7 @@ def logs():
 
 def call(method, path, token=None, body=None, key=None):
     """One request with a trusted certificate. Returns status, JSON and headers."""
-    connection = http.client.HTTPSConnection("localhost", port, timeout=30, context=ssl.create_default_context(cafile=etc / "ca.crt"))
+    connection = http.client.HTTPSConnection("localhost", port, timeout=30, context=trusted())
     headers = {"Authorization": "Bearer " + token} if token else {}
     if key:
         headers["Idempotency-Key"] = key
@@ -311,7 +325,7 @@ class Stream(threading.Thread):
 
     def __init__(self, token, device):
         super().__init__(daemon=True)
-        self.connection = http.client.HTTPSConnection("localhost", port, timeout=120, context=ssl.create_default_context(cafile=etc / "ca.crt"))
+        self.connection = http.client.HTTPSConnection("localhost", port, timeout=120, context=trusted())
         self.connection.request("GET", f"/v1/devices/{device}/stream", headers={"Authorization": "Bearer " + token})
         self.answer = self.connection.getresponse()
         assert self.answer.status == 200, self.answer.status
@@ -338,7 +352,8 @@ def main():
     docker("build", "-q", "-t", RUN, "-f", str(ROOT / "src/Notify.Server/Containerfile"), str(ROOT))
     user = json.loads(docker("image", "inspect", RUN).stdout)[0]["Config"]["User"]
     check(user == "1654" and docker("run", "--rm", "--network", "none", "--entrypoint", "/bin/sh", RUN, "-c", "true", ok=False).returncode != 0, "image has its own user and no shell")
-    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=NotifyServerTest", "-keyout", str(work / "ca.key"), "-out", str(etc / "ca.crt"))
+    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=NotifyServerTest", "-keyout", str(work / "ca.key"), "-out", str(etc / "ca.crt"),
+            "-addext", "keyUsage=critical,keyCertSign,cRLSign")
     for name in ("db", "engine", "first", "renewed"):
         certificate(name)
     use_certificate("first")
@@ -388,7 +403,7 @@ def main():
     check(docker("exec", RUN + "-server", "dotnet", "/app/Notify.Server.dll", "health", "/etc/notify/config.json", ok=False).returncode == 0, "health command agrees")
 
     # The front door of the server.
-    context = ssl.create_default_context(cafile=etc / "ca.crt")
+    context = trusted()
     context.set_alpn_protocols(["h2", "http/1.1"])
     with socket.create_connection(("localhost", port), 5) as raw, context.wrap_socket(raw, server_hostname="localhost") as secure:
         check(secure.version() == "TLSv1.3" and secure.selected_alpn_protocol() == "h2", "offers TLS 1.3 and HTTP/2")
