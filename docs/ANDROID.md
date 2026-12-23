@@ -93,6 +93,6 @@ Needs JDK 21, Gradle 9.4.1 and Android platform 37.1.
     gradle -p clients/android :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
     ANDROID_SERIAL=emulator-5554 bash tests/android/serve.sh 18080 18443 bash tests/android/e2e.sh /tmp/evidence
 
-The second command starts a disposable server with its worker, its database and a real Identity engine (upstream Keycloak 26.8.4), and runs the app against them on an emulator with Chrome. It covers signing in with the browser, renewal, a sign-in that ends at Identity, delivery, deep sleep, losing the network, pausing, quiet hours, removal and a restart. It erases the development app on that emulator and makes it trust a throwaway certificate.
+The second command starts a disposable server with its worker, its database and a real Identity engine (upstream Keycloak 26.8.4), and runs the app against them on an emulator with Chrome. It covers signing in with the browser, renewal, a sign-in that ends at Identity, delivery, deep sleep, losing the network, pausing, quiet hours, removal and a restart. It erases the development app on that emulator and makes it trust a throwaway certificate. `tests/android/release-start.sh` opens the release build once.
 
 The UI module in `vendor/gc-ui` is an unchanged copy; `verify.py` checks it. Icons come from Keyline (MIT, `licenses/keyline.txt`), and the bell from GoreeCloud/brand-assets.
