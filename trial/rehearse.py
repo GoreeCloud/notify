@@ -107,7 +107,7 @@ def main():
             print("PASS without the right drive nothing is copied elsewhere, and copies work again when it is back", flush=True)
         else:
             # Damage the store of copies. The next nightly test has to notice.
-            largest = max((p for p in (folder / "store").rglob("p*") if p.is_file()), key=lambda p: p.stat().st_size)
+            largest = max((p for p in (folder / "store").glob("p*/**/*") if p.is_file()), key=lambda p: p.stat().st_size)
             content = bytearray(largest.read_bytes())
             content[len(content) // 2] ^= 255
             largest.chmod(0o600)

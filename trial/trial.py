@@ -443,6 +443,9 @@ def make_copy(options):
     source.stdout.close()
     if source.wait(60) or stored.returncode:
         raise RuntimeError(f"the copy failed (database {source.returncode}, store {stored.returncode})")
+    # The test that follows must read the drive, not what Kopia remembers.
+    if kopia(options, "cache", "clear").returncode:
+        raise RuntimeError("the cache of the store could not be emptied")
     return json.loads(stored.stdout)["rootEntry"]["obj"]
 
 
@@ -893,6 +896,10 @@ def check(args):
         signed_out = time.monotonic()
         leaving.leave()
         assert call("GET", "/v1/notifications", leaving.token)[0] == 401
+    # Before the outages, because those close every connection anyway.
+    if args.expiry:
+        with step("an open connection ends within five minutes of signing out"):
+            assert watching.ended.wait(max(1, 305 - (time.monotonic() - signed_out))), "the connection is still open"
     for part, status in (("identity", 503), ("notify", 0), ("database", 503)):
         with step(f"stopping {part} causes refusals, then everything recovers"):
             person = arrive(READER)
@@ -925,10 +932,6 @@ def check(args):
             assert not (counts["lost"] or counts["twice"] or counts["unknown"]), counts
     with step("a copy of the running database works as a new Notify"):
         copy()
-    if args.expiry:
-        with step("an open connection ends within five minutes of signing out"):
-            assert watching.ended.wait(max(1, 305 - (time.monotonic() - signed_out))), "the connection is still open"
-            assert call("GET", "/v1/notifications", leaving.token)[0] == 401
     with step("only this machine can reach the trial"):
         before, now = load("before.json"), surroundings()
         added = set(now["listeners"]) - set(before["listeners"])

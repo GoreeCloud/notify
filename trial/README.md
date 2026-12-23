@@ -35,7 +35,7 @@ No container can reach the internet. Never push the images or share the built Id
 
 - The copy streams from the database into Kopia's encrypted store on the named drive. **Nothing is written to the computer's own disk**, not even a cache.
 - If the drive is missing or is another one, the copy fails. It never uses another place.
-- Every copy is tested at once: unpacked into memory, compared with its checksums, and used by a second Notify. A device that was ahead must still receive new alerts.
+- Every copy is tested at once: read back from the drive, unpacked into memory, compared with its checksums, and used by a second Notify. A device that was ahead must still receive new alerts.
 - The store's password is in the trial's private folder. Real use needs a second place for it.
 - `remove` deletes only the trial's own folder on the drive, and only if the trial's mark is in it.
 
