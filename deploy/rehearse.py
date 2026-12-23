@@ -344,7 +344,10 @@ def notify(folder):
     code, said = sender.send(WORDS)
     assert code == 0, said
     until(lambda: listening.events, 20, "the alert on the phone")
+    alert = listening.events[0][1]
     assert [e["payload"]["body"] for _, e in listening.events] == [WORDS]
+    # Without this, Notify delivers it again.
+    assert phone.call("POST", f"/v1/devices/{phone.id}/confirmations", {"eventId": alert["eventId"], "generation": alert["generation"]}) == (200, {"confirmed": True})
     passed(f"a server's alert reaches the phone through the web server, {listening.events[0][0] - began:.1f}s after it was sent, and only after the person allowed it")
 
     # Someone changes the registration by hand. Registering again repairs it and signs nobody out.
@@ -399,7 +402,8 @@ def notify(folder):
     sender, listening = Sender(folder, web), Listening(phone)
     assert sender.send(WORDS + " again")[0] == 0
     until(lambda: listening.events, 20, "an alert after the restore")
-    assert [e["payload"]["body"] for _, e in listening.events] == [WORDS + " again"]
+    found = [e["payload"]["body"] for _, e in listening.events]
+    assert found == [WORDS + " again"], found
     passed("a new installation takes over a backup, and the phone goes on without a new sign-in")
 
     # Taking access away.
