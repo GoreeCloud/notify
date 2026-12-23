@@ -56,6 +56,7 @@ import com.goreecloud.notify.data.AlertText
 import com.goreecloud.notify.data.StoredAlert
 import com.goreecloud.notify.data.readableTopic
 import com.goreecloud.notify.receive.ReceiverState
+import com.goreecloud.notify.signin.SignInStep
 import com.goreecloud.ui.material3.GoreeButtonVariant
 import com.goreecloud.ui.material3.GoreeCloudTheme
 import com.goreecloud.ui.material3.GoreeExpressiveButton
@@ -111,6 +112,10 @@ private fun StateLine(app: NotifyApp, state: ReceiverState, onLeave: (Boolean) -
             ReceiverState.NotAllowed -> R.string.receiver_not_allowed
         },
     )
+    if (state == ReceiverState.SignedOut) {
+        SignInAgain(app)
+        return
+    }
     if (state.needsPerson) {
         Attention(text, stringResource(R.string.start_over)) { scope.launch { onLeave(withContext(Dispatchers.IO) { app.signOut() }) } }
         return
@@ -126,6 +131,22 @@ private fun StateLine(app: NotifyApp, state: ReceiverState, onLeave: (Boolean) -
     ) {
         Box(Modifier.size(8.dp).background(color, CircleShape))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The same person can go on where they were. Their alerts and this device stay. */
+@Composable
+private fun SignInAgain(app: NotifyApp) {
+    val context = LocalContext.current
+    val step by app.signIn.step.collectAsState()
+    val text = when (val now = step) {
+        is SignInStep.Failed -> now.message
+        SignInStep.InBrowser -> R.string.continue_in_browser
+        SignInStep.Working -> R.string.connecting
+        SignInStep.Idle -> R.string.receiver_signed_out
+    }
+    Attention(stringResource(text), stringResource(R.string.sign_in_again)) {
+        app.session.server?.let { app.signIn.start(context, it, app.session.deviceName) }
     }
 }
 

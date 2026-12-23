@@ -60,8 +60,9 @@ class EventStreamTest {
         assertEquals("https://notify.example.org:8443/family", url("HTTPS://Notify.Example.org:8443/family/"))
         for (bad in listOf("", "http://notify.example.org", "ftp://notify.example.org", "https://user:pass@example.org", "example.org?a=b",
             "example.org#x", "https://", "exa mple.org", "javascript:alert(1)", "http://10.0.2.2:8080", "https://example.org:99999")) assertNull(bad, url(bad))
-        assertEquals("http://10.0.2.2:8080", url("http://10.0.2.2:8080", local = true))
+        assertEquals("http://127.0.0.1:8080", url("http://127.0.0.1:8080", local = true))
         assertNull(url("http://notify.example.org", local = true))
-        assertNull(url("http://10.0.2.2.example.org", local = true))
+        assertNull(url("http://127.0.0.1.example.org", local = true))
+        assertEquals("https://example.org:8443/.well-known/x/family", ServerAddress.parse("example.org:8443/family")!!.wellKnown("x"))
     }
 }

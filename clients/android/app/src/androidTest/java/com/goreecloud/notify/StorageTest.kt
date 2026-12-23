@@ -7,6 +7,9 @@ import com.goreecloud.notify.data.AlertStore
 import com.goreecloud.notify.data.Session
 import com.goreecloud.notify.net.Alert
 import com.goreecloud.notify.net.ServerAddress
+import com.goreecloud.notify.signin.Grant
+import com.goreecloud.notify.signin.Identity
+import com.goreecloud.notify.signin.PendingSignIn
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,7 +26,7 @@ import java.util.UUID
 class StorageTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val store = AlertStore(context, null)
-    private val session = Session(context, true, "session-test")
+    private val session = Session(context, "session-test")
 
     @After fun clean() {
         store.close()
@@ -68,16 +71,28 @@ class StorageTest {
         assertEquals(AlertStore.KEEP + 20L, store.newest(1).single().alert.sequence)
     }
 
-    @Test fun theTokenIsNeverStoredReadable() {
-        session.begin(ServerAddress.parse("https://notify.example.org", false)!!, "Phone", "very-secret-token")
-        assertEquals("very-secret-token", session.token)
-        val raw = context.getSharedPreferences("session-test", Context.MODE_PRIVATE).all.values.joinToString()
-        assertFalse(raw.contains("very-secret-token"))
+    @Test fun signInDataIsNeverStoredReadable() {
+        val identity = Identity("https://id.example.org/realms/x", "a", "t", "r", "k")
+        val grant = Grant(identity, "person-1", "alex", "very-secret-access", 5, "very-secret-refresh")
+        val server = ServerAddress.parse("https://notify.example.org")!!
+        session.pending = PendingSignIn(server.url, "Phone", identity, "state", "nonce", "very-secret-verifier", 1)
+        assertEquals("very-secret-verifier", session.pending?.verifier)
+        val before = raw()
+        session.begin(server, "Phone", grant)
+        assertNull("a finished sign-in leaves nothing pending", session.pending)
+        assertEquals(grant, session.grant)
+        assertFalse((before + raw()).contains("very-secret"))
+
         val first = session.device
-        session.begin(session.server!!, "Phone", "other")
+        session.grant = null
+        assertTrue("a sign-in that ended keeps the phone set up", session.active && session.lastPerson != null)
+        session.resume(grant)
+        assertEquals(first, session.device)
+        session.begin(server, "Phone", grant)
         assertNotEquals("a new start is a new device", first, session.device)
         session.end()
-        assertNull(session.token)
-        assertFalse(session.active)
+        assertTrue(session.grant == null && !session.active && session.lastPerson == null && session.leftHere)
     }
+
+    private fun raw() = context.getSharedPreferences("session-test", Context.MODE_PRIVATE).all.values.joinToString()
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,8 +25,10 @@ import java.util.UUID
 
 @Composable
 fun NotifyRoot(app: NotifyApp, opened: UUID?, onOpen: (UUID?) -> Unit) {
-    // Counts sign-ins and sign-outs, so that no screen keeps showing another person's data.
-    var sessions by remember { mutableIntStateOf(0) }
+    // Counts sign-outs, and the flow counts sign-ins, so that no screen keeps showing another person's data.
+    val people by app.signIn.people.collectAsState()
+    var left by remember { mutableIntStateOf(0) }
+    val sessions = people + left
     val active = remember(sessions) { app.session.active }
     var page by rememberSaveable { mutableStateOf("inbox") }
     var notice by remember { mutableStateOf<Int?>(null) }
@@ -33,11 +36,7 @@ fun NotifyRoot(app: NotifyApp, opened: UUID?, onOpen: (UUID?) -> Unit) {
     Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
         if (!active) {
             Box(Modifier.safeDrawingPadding()) {
-                SetupScreen(app, notice) {
-                    notice = null
-                    page = "inbox"
-                    sessions++
-                }
+                SetupScreen(app, notice)
             }
             return@Surface
         }
@@ -48,7 +47,8 @@ fun NotifyRoot(app: NotifyApp, opened: UUID?, onOpen: (UUID?) -> Unit) {
         val leave: (Boolean) -> Unit = { told ->
             notice = if (told) null else R.string.sign_out_untold
             onOpen(null)
-            sessions++
+            page = "inbox"
+            left++
         }
         GoreeAdaptiveNavigation(
             destinations = listOf(

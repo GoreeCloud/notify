@@ -273,7 +273,7 @@ def settings(identity, **changes):
     grants = [grant("door", PUBLISH, "alex", "publisher")]
     for person in PEOPLE:
         grants += [grant(person, permission, person, f"{person}_{kind}") for permission, kind in ((READ, "read"), (DELETE, "delete"), (CONSENT, "consent"), (DEVICES, "devices"))]
-    return {"listen": {"address": "0.0.0.0", "port": port, "certificate": "/etc/notify/tls.crt", "key": "/etc/notify/tls.key"},
+    return {"publicAddress": f"https://localhost:{port}", "listen": {"address": "0.0.0.0", "port": port, "certificate": "/etc/notify/tls.crt", "key": "/etc/notify/tls.key"},
             "identity": {"issuer": issuer, "secretFile": "/etc/notify/identity-secret", "rootCertificate": "/etc/notify/ca.crt", "callers": {"notify-app": "person", "front-door": "service"}},
             "database": {"host": "localhost", "port": 5432, "name": "notify", "rootCertificate": "/etc/notify/ca.crt", "passwordDirectory": "/etc/notify/passwords"},
             "tenant": TENANT, "workerLogin": "worker", "grants": grants, "maintenance": {"login": "housekeeper", "everyHours": 24, "expireHeldAfterDays": 30}, **changes}
@@ -449,7 +449,7 @@ def main():
             ("an unknown setting", {**good, "debug": True}, "'debug'"), ("a repeated setting", json.dumps(good)[:-1] + ',"tenant":"' + TENANT + '"}', "uplicate"), ("a missing setting", {k: v for k, v in good.items() if k != "tenant"}, "tenant"),
             ("one login for two purposes", wrong, "a second time"), ("a login that names another file", outside, "not a usable login name"),
             ("a login with the wrong role", swapped, "RejectedPrincipal"), ("an issuer without HTTPS", {**good, "identity": {**good["identity"], "issuer": issuer.replace("https", "http")}}, "issuer"),
-            ("an unknown permission", {**good, "grants": [{**good["grants"][0], "permission": "notify.everything"}]}, "permission is unknown"), ("no grants", {**good, "grants": []}, "grants")):
+            ("an unknown permission", {**good, "grants": [{**good["grants"][0], "permission": "notify.everything"}]}, "permission is unknown"), ("no grants", {**good, "grants": []}, "grants"), ("a public address with a slash at the end", {**good, "publicAddress": good["publicAddress"] + "/"}, "publicAddress"), ("a public address without HTTPS", {**good, "publicAddress": "http://localhost"}, "publicAddress")):
         save(config)
         tried = server("check")
         check(tried.returncode == 1 and expected in tried.stdout + tried.stderr and not any(s in tried.stdout + tried.stderr for s in sent), f"{label} is refused with a clear reason")
@@ -488,6 +488,9 @@ def main():
     code, body, headers = call("GET", "/health/live")
     check((code, body) == (200, {"status": "live"}) and "Server" not in headers, "health answer says one word and names no software")
     check(status("GET", "/v1/notifications") == 401 and status("GET", "/v1/notifications", "x" * 60) == 401 and status("GET", "/") == 404, "nothing else is open without sign-in")
+
+    code, body, _ = call("GET", "/.well-known/oauth-protected-resource")
+    check(code == 200 and body["resource"] == f"https://localhost:{port}" and body["authorization_servers"] == [issuer] and set(body["scopes_supported"]) == {PUBLISH, READ, DELETE, CONSENT, DEVICES}, "an app learns where people sign in")
 
     # The whole way of an alert.
     alex, blair, door = identity.sign_in("alex"), identity.sign_in("blair"), identity.service_token()

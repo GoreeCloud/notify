@@ -55,6 +55,9 @@ Notify can now check GoreeCloud Identity access tokens, asks Identity about each
 ## Development increment — Android app
 Native app that receives alerts over its own connection, with inbox, sources, devices and settings. Tested on emulators against the real server, worker and database. A release build cannot sign in until Identity supports apps. No publication or physical phone test.
 
+## Development increment — sign-in for the Android app
+The app signs in through GoreeCloud Identity in the phone's browser, renews its access by itself and ends it on sign-out. The server tells apps where to sign in. Replaces the pasted test token. Tested on emulators against a throwaway Identity engine. The app's registration at Identity is not approved yet.
+
 ## Development increment — limits and access changes
 Notify limits how often and how many at once each caller may call, also before it asks Identity, and answers 429 with a waiting time. Access can be added, removed or given a new credential without a restart: running calls finish and a removed person's alert stream ends at once. No new packages and no database change.
 
@@ -78,3 +81,6 @@ On Home Server the check said PASS although too little memory was free and no co
 
 ## Development increment — quiet hours
 A person can set one daily period in which alerts wait, and choose sources that may deliver anyway. Migration 012. Waiting costs no attempt, local time and clock changes are followed, and turning it off deletes the times. No app screen yet, nothing deployed.
+
+## Development increment — sign-in address and quiet hours for the Android app
+The server program tells the app where people sign in (`publicAddress`). The app sets quiet hours and chooses the sources that may still come through. The app has its new official icon, an alert that pops out of a phone. The sign-in tests now leave the browser the way a person does, and the release check finds the network settings under their shortened name. No publication, no approved registration, no physical phone test.

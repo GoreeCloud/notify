@@ -26,12 +26,12 @@ class Announcer(private val context: Context) {
         val title = text.title ?: source
         val body = text.body ?: readableTopic(alert.topic)
         // Shown on a locked screen when the person hides sensitive content.
-        val hidden = Notification.Builder(context, channel).setSmallIcon(R.drawable.gc_keyline_rounded_stroke_bell)
+        val hidden = Notification.Builder(context, channel).setSmallIcon(R.drawable.notify_status)
             .setContentTitle(context.getString(R.string.hidden_alert)).build()
         manager.notify(
             alert.id.toString(), ALERT,
             Notification.Builder(context, channel)
-                .setSmallIcon(R.drawable.gc_keyline_rounded_stroke_bell).setColor(context.getColor(R.color.brand))
+                .setSmallIcon(R.drawable.notify_status).setColor(context.getColor(R.color.brand))
                 .setContentTitle(title).setContentText(body).setSubText(source.takeIf { text.title != null })
                 .setStyle(Notification.BigTextStyle().bigText(body))
                 .setWhen(alert.created.toEpochMilli()).setShowWhen(true)

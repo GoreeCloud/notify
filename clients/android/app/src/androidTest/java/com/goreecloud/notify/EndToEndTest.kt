@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import android.service.notification.StatusBarNotification
+import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -15,8 +16,9 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.goreecloud.notify.net.NotifyApi
-import com.goreecloud.notify.net.ServerAddress
+import com.goreecloud.notify.net.QuietHours
 import com.goreecloud.notify.receive.ReceiverState
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,12 +28,15 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.regex.Pattern
 
 /**
- * The app on a device against a real Notify server with its database and worker, started by
- * tests/android/serve.sh. Run through tests/android/e2e.sh; skipped without its arguments.
+ * The app on a device against a real Notify server with its database and worker, and a real
+ * Identity engine, all started by tests/android/serve.sh. Run through tests/android/e2e.sh; skipped without its arguments.
  */
 @RunWith(AndroidJUnit4::class)
 class EndToEndTest {
@@ -39,8 +44,15 @@ class EndToEndTest {
     private val arguments = InstrumentationRegistry.getArguments()
     private val app = instrumentation.targetContext.applicationContext as NotifyApp
     private val device = UiDevice.getInstance(instrumentation)
-    private val server = "http://10.0.2.2:${arguments.getString("port")}"
+    private val address = "10.0.2.2:${arguments.getString("port")}"
+    private val server = "https://$address"
+    private val identity = "https://10.0.2.2:${arguments.getString("identityPort")}"
     private val manager = app.getSystemService(NotificationManager::class.java)
+
+    private companion object {
+        /** Between two questions to the server, which limits how often anyone may ask. */
+        const val ASKING = 1_000L
+    }
 
     private fun argument(name: String): String {
         val value = arguments.getString(name)
@@ -48,20 +60,41 @@ class EndToEndTest {
         return value!!
     }
 
-    private fun publish(title: String, body: String, level: String = "info"): UUID {
-        val connection = URL("$server/v1/notifications").openConnection() as HttpURLConnection
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.setRequestProperty("Authorization", "Bearer ${argument("publisher")}")
-        connection.setRequestProperty("Content-Type", "application/json")
-        connection.setRequestProperty("Idempotency-Key", UUID.randomUUID().toString())
-        val content = JSONObject().put("title", title).put("body", body).put("level", level).put("camera", "Front")
-        connection.outputStream.use { it.write(JSONObject().put("topic", "alerts/front-door").put("payload", content).toString().toByteArray()) }
-        assertEquals(201, connection.responseCode)
-        return UUID.fromString(JSONObject(connection.inputStream.reader().readText()).getString("eventId"))
+    private fun ask(method: String, url: String, bearer: String? = null, type: String = "application/json", body: String? = null, expected: Int = 200): String {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.requestMethod = method
+        bearer?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+        if (url.endsWith("/v1/notifications")) connection.setRequestProperty("Idempotency-Key", UUID.randomUUID().toString())
+        if (body != null) {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", type)
+            connection.outputStream.use { it.write(body.toByteArray()) }
+        }
+        assertEquals("$method $url", expected, connection.responseCode)
+        return if (expected == 204) "" else connection.inputStream.reader().readText()
     }
 
-    private fun <T : Any> waitFor(what: String, seconds: Int = 20, find: () -> T?): T {
+    private fun token(realm: String, form: String) = JSONObject(
+        ask("POST", "$identity/realms/$realm/protocol/openid-connect/token", type = "application/x-www-form-urlencoded", body = form),
+    ).getString("access_token")
+
+    private fun publish(title: String, body: String, level: String = "info"): UUID {
+        val bearer = token("family", "grant_type=client_credentials&scope=notify.events.publish&client_id=fixture-publisher&client_secret=${argument("publisherSecret")}")
+        val content = JSONObject().put("title", title).put("body", body).put("level", level).put("camera", "Front")
+        val event = JSONObject().put("topic", "alerts/front-door").put("payload", content)
+        return UUID.fromString(JSONObject(ask("POST", "$server/v1/notifications", bearer, body = event.toString(), expected = 201)).getString("eventId"))
+    }
+
+    /** What an administrator or the person would do about a lost phone. */
+    private fun endSignInAtIdentity() {
+        val admin = token("master", "grant_type=password&client_id=admin-cli&username=admin&password=${argument("adminPassword")}")
+        val sessions = JSONArray(ask("GET", "$identity/admin/realms/family/users/${argument("person")}/offline-sessions/${argument("appRecord")}", admin))
+        assertTrue(sessions.length() > 0)
+        for (i in 0 until sessions.length())
+            ask("DELETE", "$identity/admin/realms/family/sessions/${sessions.getJSONObject(i).getString("id")}?isOffline=true", admin, expected = 204)
+    }
+
+    private fun <T : Any> waitFor(what: String, seconds: Int = 20, pause: Long = 200, find: () -> T?): T {
         val end = System.currentTimeMillis() + seconds * 1000
         while (System.currentTimeMillis() < end) {
             try {
@@ -69,7 +102,7 @@ class EndToEndTest {
             } catch (_: StaleObjectException) {
                 // The screen changed while it was being read.
             }
-            Thread.sleep(200)
+            Thread.sleep(pause)
         }
         shot("failure")
         throw AssertionError("Not in time: $what. State ${app.state.value}")
@@ -91,7 +124,8 @@ class EndToEndTest {
     private fun tab(name: String) = lowest(name).click()
 
     /** A switch and its label are one element or nested ones, depending on the Android version. */
-    private fun switch(label: String): UiObject2 = generateSequence(see(label)) { it.parent }.first { it.isCheckable }
+    private fun switch(selector: BySelector): UiObject2 = generateSequence(see(selector, "$selector")) { it.parent }.first { it.isCheckable }
+    private fun switch(label: String) = switch(By.text(label))
     private fun network(state: String) {
         shell("svc wifi $state")
         shell("svc data $state")
@@ -106,13 +140,23 @@ class EndToEndTest {
         }
     }
 
+    /** Fills in Identity's own page in the browser. Skipped when the browser is still signed in. */
+    private fun passwordPage() {
+        waitFor("Identity's page or the app", 60) { true.takeIf { app.state.value == ReceiverState.Connected || device.hasObject(By.res("password")) } }
+        if (app.state.value == ReceiverState.Connected) return
+        shot("identity")
+        device.findObject(By.res("username"))?.takeIf { it.isEnabled && it.className.endsWith("EditText") }?.text = "alex"
+        see(By.res("password"), "password").text = argument("password")
+        see(By.res("kc-login"), "sign-in button").click()
+    }
+
     private fun signIn() {
         launch()
-        see(By.res("address"), "address").text = server
+        see(By.res("address"), "address").text = address
         see(By.res("name"), "name").text = "Test phone"
-        see(By.res("token"), "token").text = argument("owner")
         shot("setup")
-        see(By.res("connect").enabled(true), "connect").click()
+        see(By.res("sign-in").enabled(true), "sign-in").click()
+        passwordPage()
         state(ReceiverState.Connected)
         if (Build.VERSION.SDK_INT >= 33 && !manager.areNotificationsEnabled()) {
             see("Turn on").click()
@@ -136,10 +180,68 @@ class EndToEndTest {
         shot("sources")
     }
 
+    /** Leaving the browser without signing in must not leave the app stuck. */
+    private fun cancelSignIn() {
+        launch()
+        see(By.res("address"), "address").text = address
+        see(By.res("sign-in").enabled(true), "sign-in").click()
+        see(By.res("password"), "Identity's page")
+        // The page lies on top of the app, so going back leads there. The first time may only close the keyboard.
+        waitFor("the app under Identity's page", 40) {
+            if (!device.hasObject(By.pkg(app.packageName))) device.pressBack()
+            device.wait(Until.findObject(By.text("Cancel")), 2_000)
+        }.click()
+        see(By.res("sign-in").enabled(true), "sign-in again")
+        assertTrue(app.session.pending == null && !app.session.active)
+    }
+
+    /** Set on this phone, kept by the server: alerts wait, and an allowed source comes through. Starts and ends on Settings. */
+    private fun quietHours(owner: NotifyApi) {
+        fun quietSwitch(on: Boolean) = waitFor("the quiet hours switch, $on") { switch("Quiet hours").takeIf { it.isEnabled && it.isChecked == on } }
+        // The screen changes only after the server has answered. So wait for the screen and ask the server
+        // once, because it limits how often anyone may ask.
+        quietSwitch(false).click()
+        quietSwitch(true)
+        assertEquals(LocalTime.of(22, 0) to LocalTime.of(7, 0), owner.quietHours()?.let { it.start to it.end })
+        see("From").click()
+        see("Save")
+        fun field() = device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { it.isFocused }
+        waitFor("the hour") { field()?.takeIf { it.text == "10" || it.text == "22" } }
+        // A real key, because the field reads digits as a person types them. A 9 replaces the old hour.
+        Thread.sleep(1_000)
+        device.pressKeyCode(KeyEvent.KEYCODE_9)
+        waitFor("the minutes, which come next by themselves") { field()?.takeIf { it.text == "00" } }
+        shot("quiet-hours-time")
+        see("Save").click()
+        see(By.text(Pattern.compile("0?9:00.*")), "the new time")
+        shot("quiet-hours")
+        val evening = owner.quietHours()!!
+        assertTrue("$evening", evening.start.hour in setOf(9, 21) && evening.end == LocalTime.of(7, 0))
+
+        val zone = evening.timeZone
+        val now = LocalTime.now(ZoneId.of(zone)).truncatedTo(ChronoUnit.MINUTES)
+        owner.setQuietHours(QuietHours(now.minusHours(1), now.plusHours(1), zone))
+        val waiting = publish("In quiet hours", "This one waits")
+        Thread.sleep(8_000)
+        assertEquals("an alert waits in quiet hours", null, notice(waiting))
+        tab("Sources")
+        val allowed = By.desc("Alerts, front door, also during quiet hours")
+        switch(allowed).click()
+        waitFor("the allowed source comes through", 40) { notice(waiting) }
+        waitFor("choice shown") { true.takeIf { switch(allowed).isChecked } }
+        shot("sources-quiet-hours")
+        tab("Settings")
+        quietSwitch(true).click()
+        quietSwitch(false)
+        assertEquals("the server forgot the times", null, owner.quietHours())
+    }
+
     @Test fun alertsReachThePhone() {
-        val owner = NotifyApi(ServerAddress.parse(server, true)!!) { argument("owner") }
+        cancelSignIn()
         signIn()
         see("No alerts yet")
+        val owner = app.api()!!
+        val firstRefresh = app.session.grant!!.refreshToken
         shot("inbox-empty")
         val unwanted = publish("Not chosen", "This source is still off")
         turnOnFrontDoor()
@@ -151,7 +253,12 @@ class EndToEndTest {
         assertEquals("content hidden on the lock screen", "New alert", shown.publicVersion.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("Stream Fixture: Alerts, front door", manager.getNotificationChannel(shown.channelId).name)
         assertEquals("a source that is off stays silent", null, notice(unwanted))
-        waitFor("confirmation reached the server", 15) { true.takeIf { owner.devices().single().connected } }
+        waitFor("confirmation reached the server", 15, ASKING) { true.takeIf { owner.devices().single().connected } }
+
+        device.openNotification()
+        see("Someone is at the door")
+        shot("notification")
+        device.pressBack()
 
         // While the phone sleeps deeply.
         device.pressHome()
@@ -182,10 +289,11 @@ class EndToEndTest {
         shot("settings")
         switch("Receive alerts on this phone").click()
         state(ReceiverState.Off)
-        waitFor("server noticed") { true.takeIf { owner.devices().none { it.connected } } }
+        waitFor("server noticed", pause = ASKING) { true.takeIf { owner.devices().none { it.connected } } }
         val missed = publish("While paused", "Sent while this phone was not receiving")
         switch("Receive alerts on this phone").click()
         waitFor("missed alert") { notice(missed) }
+        quietHours(owner)
 
         // The inbox, the alert, and another device.
         tab("Inbox")
@@ -206,7 +314,7 @@ class EndToEndTest {
         see("Remove Kitchen tablet?")
         shot("remove")
         tab("Remove")
-        waitFor("tablet removed") { true.takeIf { owner.devices().none { it.id == tablet } } }
+        waitFor("tablet removed", pause = ASKING) { true.takeIf { owner.devices().none { it.id == tablet } } }
 
         shell("cmd uimode night yes")
         tab("Inbox")
@@ -219,6 +327,21 @@ class EndToEndTest {
         }
         shell("cmd uimode night no")
 
+        // The sign-in ends at Identity: receiving stops and says why. The same person continues where they were.
+        waitFor("the sign-in was renewed by itself", 90) { true.takeIf { app.session.grant?.refreshToken != firstRefresh } }
+        val phone = app.session.device
+        endSignInAtIdentity()
+        state(ReceiverState.SignedOut, 120)
+        see("Sign in again")
+        shot("signed-out")
+        see("Sign in again").click()
+        passwordPage()
+        state(ReceiverState.Connected)
+        assertEquals(phone, app.session.device)
+        assertTrue(app.alerts.newest().size >= 5)
+        val again = publish("Signed in again", "Still the same phone")
+        waitFor("alerts after signing in again") { notice(again) }
+
         // Removed from somewhere else: it stops, says so, and can start again.
         owner.remove(owner.devices().single().id)
         state(ReceiverState.DeviceRemoved)
@@ -227,7 +350,7 @@ class EndToEndTest {
         }
         see("Set up again").click()
         see("Connect to your server")
-        assertTrue(app.alerts.newest().isEmpty() && app.session.token == null)
+        assertTrue(app.alerts.newest().isEmpty() && app.session.grant == null)
     }
 
     /** Sets up the restart check. tests/android/e2e.sh does the rest from outside, because a test run stops the app. */

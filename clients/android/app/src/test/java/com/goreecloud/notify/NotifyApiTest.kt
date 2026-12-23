@@ -1,11 +1,14 @@
 package com.goreecloud.notify
 
 import com.goreecloud.notify.net.NotifyApi
+import com.goreecloud.notify.net.QuietHours
 import com.goreecloud.notify.net.Refusal
 import com.goreecloud.notify.net.RefusedException
 import com.goreecloud.notify.net.ServerAddress
+import com.goreecloud.notify.net.SourceChoice
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.time.LocalTime
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -113,6 +117,34 @@ class NotifyApiTest {
         assertTrue(requests[1].contains("afterPublisher=$publisher&afterTopic=a%2Fb"))
     }
 
+    @Test fun choosesASource() {
+        fun sent() = JSONObject(requests.removeAt(0).substringAfter("secret-token "))
+        reply(200, """{"enabled":true,"duringQuietHours":true}""")
+        assertEquals(SourceChoice(enabled = true, duringQuietHours = true), api.setSource(publisher, "a/b", true))
+        assertFalse("the server keeps the choice it has", sent().has("duringQuietHours"))
+        api.setSource(publisher, "a/b", true, duringQuietHours = false)
+        assertFalse(sent().also { assertEquals(setOf("publisher", "topic", "enabled", "duringQuietHours"), it.keys().asSequence().toSet()) }.getBoolean("duringQuietHours"))
+        reply(200, """{"enabled":true}""")
+        assertEquals("a server without quiet hours", SourceChoice(enabled = true, duringQuietHours = false), api.setSource(publisher, "a/b", true))
+    }
+
+    @Test fun readsAndSetsQuietHours() {
+        val night = QuietHours(LocalTime.of(22, 0), LocalTime.of(6, 30), "America/Chicago")
+        reply(200, """{"enabled":true,"start":"22:00","end":"06:30","timeZone":"America/Chicago","quietNow":false}""")
+        assertEquals(night, api.quietHours())
+        assertEquals("GET /v1/quiet-hours Bearer secret-token", requests.removeAt(0))
+        assertEquals(night, api.setQuietHours(night))
+        val sent = JSONObject(requests.removeAt(0).substringAfter("PUT /v1/quiet-hours Bearer secret-token "))
+        assertEquals(mapOf("enabled" to true, "start" to "22:00", "end" to "06:30", "timeZone" to "America/Chicago"), sent.keys().asSequence().associateWith(sent::get))
+        reply(200, """{"enabled":false,"start":null,"end":null,"timeZone":null,"quietNow":false}""")
+        assertEquals(null, api.quietHours())
+        requests.clear()
+        assertEquals(null, api.setQuietHours(null))
+        assertEquals("""PUT /v1/quiet-hours Bearer secret-token {"enabled":false}""", requests.single())
+        reply(200, """{"enabled":true,"start":"late","end":"06:30","timeZone":"UTC","quietNow":false}""")
+        assertEquals(Refusal.Unexpected, refusal { api.quietHours() })
+    }
+
     @Test fun explainsRefusals() {
         for ((code, body, expected) in listOf(
             Triple(401, "", Refusal.SignedOut), Triple(403, """{"error":"forbidden"}""", Refusal.NotAllowed),
@@ -132,7 +164,7 @@ class NotifyApiTest {
             reply(200, body)
             assertEquals(body, Refusal.Unexpected, refusal { api.inbox(0) })
             if (body != "{}") continue
-            for (ask in listOf<() -> Unit>({ api.devices() }, { api.sources() }, { api.remove(device) }, { api.confirm(device, id, 1) }, { api.setSource(publisher, "a", true) }))
+            for (ask in listOf<() -> Unit>({ api.devices() }, { api.sources() }, { api.remove(device) }, { api.confirm(device, id, 1) }, { api.setSource(publisher, "a", true) }, { api.quietHours() }, { api.setQuietHours(null) }))
                 assertEquals(Refusal.Unexpected, refusal(ask))
         }
         reply(200, "<html>sign in to the hotel network</html>", "text/html")

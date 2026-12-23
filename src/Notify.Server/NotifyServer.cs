@@ -109,6 +109,7 @@ internal sealed class NotifyServer
             app.UseAuthorization();
             app.MapNotifyV1();
             app.MapNotifyDevicesV1();
+            if (server.config.PublicAddress is { } address) app.MapNotifySignInMetadata(address, server.config.Identity.Issuer);
             var delivery = app.Services.GetRequiredService<DeliveryService>();
             Health(app, delivery);
 

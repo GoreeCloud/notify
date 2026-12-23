@@ -51,7 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun NotifyApp.server(): NotifyApi = api() ?: throw RefusedException(Refusal.SignedOut)
+internal fun NotifyApp.server(): NotifyApi = api() ?: throw RefusedException(Refusal.SignedOut)
 
 @Composable
 fun SourcesScreen(app: NotifyApp) {
@@ -60,16 +60,19 @@ fun SourcesScreen(app: NotifyApp) {
     var loaded by remember { mutableStateOf<Loaded<List<Source>>>(Loaded.Loading) }
     var changing by remember { mutableStateOf<Source?>(null) }
     var problem by remember { mutableStateOf<Int?>(null) }
+    var quietHours by remember { mutableStateOf(false) }
     LaunchedEffect(attempt) { loaded = ask { app.server().sources() } }
+    // The extra choice only means something while quiet hours are on.
+    LaunchedEffect(attempt) { quietHours = (ask { app.server().quietHours() } as? Loaded.Ready)?.value != null }
 
-    fun change(source: Source, enabled: Boolean) {
+    fun change(source: Source, enabled: Boolean, duringQuietHours: Boolean? = null) {
         changing = source
         problem = null
         scope.launch {
             // The switch moves only once the server has recorded the choice.
-            when (val answer = ask { app.server().setSource(source.publisherId, source.topic, enabled) }) {
+            when (val answer = ask { app.server().setSource(source.publisherId, source.topic, enabled, duringQuietHours) }) {
                 is Loaded.Ready -> (loaded as? Loaded.Ready)?.let { now ->
-                    loaded = Loaded.Ready(now.value.map { if (it.publisherId == source.publisherId && it.topic == source.topic) it.copy(enabled = answer.value) else it })
+                    loaded = Loaded.Ready(now.value.map { if (it.publisherId == source.publisherId && it.topic == source.topic) it.copy(enabled = answer.value.enabled, duringQuietHours = answer.value.duringQuietHours) else it })
                 }
                 is Loaded.Failed -> problem = answer.message
                 Loaded.Loading -> Unit
@@ -105,6 +108,12 @@ fun SourcesScreen(app: NotifyApp) {
                             GoreeExpressiveSwitch(
                                 readableTopic(source.topic), source.enabled, { change(source, it) },
                                 enabled = changing == null && (source.enabled || source.canEnable),
+                            )
+                            // Every source has this switch, so a screen reader also hears which one it belongs to.
+                            val duringQuietHours = stringResource(R.string.during_quiet_hours_named, readableTopic(source.topic))
+                            if (quietHours && source.enabled) GoreeExpressiveSwitch(
+                                stringResource(R.string.during_quiet_hours), source.duringQuietHours, { change(source, true, it) },
+                                Modifier.padding(start = 24.dp).semantics { contentDescription = duringQuietHours }, enabled = changing == null,
                             )
                             if (!source.canEnable) Text(
                                 stringResource(if (source.publisherName == null) R.string.source_unnamed else R.string.source_unavailable),
@@ -194,6 +203,7 @@ fun SettingsScreen(app: NotifyApp, onLeave: (Boolean) -> Unit) {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
             }.heightIn(min = 48.dp).padding(vertical = 12.dp),
         )
+        QuietHoursSetting(app)
         OutlinedTextField(
             name, { name = it.take(60) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.device_name)) },
             isError = problem != null, supportingText = problem?.let { { Text(stringResource(it)) } },
@@ -211,6 +221,12 @@ fun SettingsScreen(app: NotifyApp, onLeave: (Boolean) -> Unit) {
         Column(Modifier.padding(vertical = 4.dp)) {
             Text(stringResource(R.string.server), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(app.session.server?.url.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+        }
+        app.session.account?.let { account ->
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Text(stringResource(R.string.account), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(account, style = MaterialTheme.typography.bodyLarge)
+            }
         }
         GoreeExpressiveButton(stringResource(R.string.sign_out), { leaving = true }, variant = GoreeButtonVariant.Outline, enabled = !busy)
     }

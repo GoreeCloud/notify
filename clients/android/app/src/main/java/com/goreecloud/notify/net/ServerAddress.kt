@@ -8,15 +8,18 @@ import java.net.URISyntaxException
 value class ServerAddress private constructor(val url: String) {
     val host: String get() = URI(url).host
 
+    /** A well-known document of this address. Its name goes between the host and the path (RFC 8615). */
+    fun wellKnown(name: String): String = URI(url).let { "${it.scheme}://${it.rawAuthority}/.well-known/$name${it.rawPath.orEmpty()}" }
+
     companion object {
-        private val local = setOf("localhost", "127.0.0.1", "10.0.2.2")
+        private val local = setOf("localhost", "127.0.0.1")
 
         /**
          * Accepts "notify.example.org" and full https addresses. Null when it is not usable.
-         * Unencrypted addresses work only for a server on the same computer as a test emulator,
-         * and only in development builds.
+         * Unencrypted local addresses are only for this app's own unit tests. Nothing in the app
+         * asks for them, and Android would block them.
          */
-        fun parse(text: String, allowLocalHttp: Boolean): ServerAddress? {
+        fun parse(text: String, allowLocalHttp: Boolean = false): ServerAddress? {
             val given = text.trim()
             val typed = given.trimEnd('/')
             if (typed.isEmpty() || typed.length > 300 || given.endsWith("://")) return null
