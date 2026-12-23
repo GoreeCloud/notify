@@ -1,6 +1,6 @@
 # Quiet hours
 
-A person can set one daily period in which alerts wait. Migration 012 follows 001–011. There is no screen for it in the Android app yet.
+A person can set one daily period in which alerts wait. Migration 012 follows 001–011. The Android app sets it under Settings.
 
 ## Rules
 
@@ -44,4 +44,4 @@ To reverse, stop the workers, restore the functions from 004, 006, 007 and 010, 
 
 ## Verification
 
-`tests/postgres/quiet-hours.sh` uses fixed moments for midnight, half-hour zones and both clock changes, and real claims for waiting, allowed sources, late starts and refusals. The adapter tests run the worker and the web API over verified TLS. The server test sends an alert at "night" to a connected device through a real sign-in. No physical phone has been tested.
+`tests/postgres/quiet-hours.sh` uses fixed moments for midnight, half-hour zones and both clock changes, and real claims for waiting, allowed sources, late starts and refusals. The adapter tests run the worker and the web API over verified TLS. The server test sends an alert at "night" to a connected device through a real sign-in. The Android test sets quiet hours in the app, sees an alert wait, and lets its source through. No physical phone has been tested.

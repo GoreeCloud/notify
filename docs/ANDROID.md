@@ -2,7 +2,7 @@
 
 A native Kotlin and Jetpack Compose app in `clients/android`. It receives alerts from the person's own Notify server, without an outside push service. It uses the [device endpoints](DEVICES.md).
 
-**Status: development.** The app signs in through GoreeCloud Identity, tested against a throwaway Identity engine. Real use needs an approved Identity, this app's registration there, and a Notify host (NOTIFY-004). Nothing is published, and it hasn't been tested on a physical phone.
+**Status: development.** The app signs in through GoreeCloud Identity, tested against a throwaway Identity engine. Real use needs an approved Identity, this app's registration there, and a Notify host (NOTIFY-004) whose settings have [`publicAddress`](SERVER.md#settings). Nothing is published, and it hasn't been tested on a physical phone.
 
 ## What it does
 
@@ -10,7 +10,7 @@ A native Kotlin and Jetpack Compose app in `clients/android`. It receives alerts
 - **Inbox:** alerts stored on the phone, with source, level and time.
 - **Sources:** choose who may send alerts. Everything is off at first.
 - **Devices:** see and remove other devices.
-- **Settings:** pause, rename, sound settings, sign out.
+- **Settings:** pause, [quiet hours](QUIET-HOURS.md), rename, sound settings, sign out. While quiet hours are on, Sources offers which ones may still come through.
 
 ## Signing in
 
@@ -81,6 +81,7 @@ Other fields are listed under Details when the alert is open. Without a title, t
 - A locked phone shows "New alert" when the person hides sensitive content.
 - The app never follows redirects, so tokens only go to the configured server and its issuer. Every Identity address must belong to that one issuer.
 - A dishonest server could name the real Identity and then misuse the token it receives until it expires. Only connect to a server you trust.
+- Quiet hours are kept by the server and count for all of the person's devices. The phone stores none of it.
 - The phone keeps the newest 5,000 alerts. The server keeps the rest.
 
 **Known gap:** an alert deleted elsewhere stays on this phone until sign-out, because the server has no list of deletions yet.
@@ -92,6 +93,6 @@ Needs JDK 21, Gradle 9.4.1 and Android platform 37.1.
     gradle -p clients/android :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
     ANDROID_SERIAL=emulator-5554 bash tests/android/serve.sh 18080 18443 bash tests/android/e2e.sh /tmp/evidence
 
-The second command starts a disposable server with its worker, its database and a real Identity engine (upstream Keycloak 26.8.4), and runs the app against them on an emulator with Chrome. It covers signing in with the browser, renewal, a sign-in that ends at Identity, delivery, deep sleep, losing the network, pausing, removal and a restart. It erases the development app on that emulator and makes it trust a throwaway certificate.
+The second command starts a disposable server with its worker, its database and a real Identity engine (upstream Keycloak 26.8.4), and runs the app against them on an emulator with Chrome. It covers signing in with the browser, renewal, a sign-in that ends at Identity, delivery, deep sleep, losing the network, pausing, quiet hours, removal and a restart. It erases the development app on that emulator and makes it trust a throwaway certificate.
 
 The UI module in `vendor/gc-ui` is an unchanged copy; `verify.py` checks it. Icons come from Keyline (MIT, `licenses/keyline.txt`), and the bell from GoreeCloud/brand-assets.

@@ -18,6 +18,7 @@ One JSON file. Unknown and repeated settings are refused. Nothing is read from e
 
 ```json
 {
+  "publicAddress": "https://notify.example.invalid",
   "listen": { "address": "0.0.0.0", "port": 8443, "certificate": "/etc/notify/tls.crt", "key": "/etc/notify/tls.key" },
   "identity": {
     "issuer": "https://identity.example.invalid/realms/family",
@@ -38,6 +39,7 @@ One JSON file. Unknown and repeated settings are refused. Nothing is read from e
 }
 ```
 
+- `publicAddress` is the address that people type into the app. With it, the server tells apps where people sign in ([SIGN-IN.md](SIGN-IN.md)). Without it, the Android app cannot sign in.
 - **Secrets stay out of this file.** `secretFile` holds the `notify-api` secret. `passwordDirectory` holds one file for each database login, named after the login. Let only the server read them.
 - `rootCertificate` under `identity` is optional. When set, only that authority is trusted for Identity.
 - Each grant, the worker and housekeeping need their own database login. [ACCESS.md](ACCESS.md) describes the database side, which has the last word.
@@ -87,7 +89,6 @@ Both base images are pinned by digest. The image has no shell or package manager
 
 - An approved Identity with registered clients, and the founder's approval of the deployment.
 - A reviewed place for the database, with scheduled copies. [BACKUP.md](BACKUP.md) has the tested method.
-- The address where people sign in, for the Android app (`MapNotifySignInMetadata`, PR #17).
 - Load tests on the real computer, monitoring of `/health/ready`, and a decision on GoreeCloud Containers as the engine.
 
 ## Tests

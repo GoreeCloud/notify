@@ -1,4 +1,5 @@
 """Checks the packaged release app, not its source: python3 check_release.py APK BUILD_TOOLS"""
+import re
 import subprocess
 import sys
 import zipfile
@@ -24,10 +25,14 @@ assert "allowBackup(0x01010280)=false" in manifest, "Backups are allowed"
 
 with zipfile.ZipFile(apk) as package:
     code = b"".join(package.read(name) for name in package.namelist() if name.endswith(".dex"))
-    network = aapt("xmltree", "--file", "res/xml/network_security.xml") if "res/xml/network_security.xml" in package.namelist() else ""
+# Release builds shorten file names, so follow the manifest's reference to the real file.
+reference = re.search(r"networkSecurityConfig\([^)]*\)=@(0x[0-9a-f]+)", manifest)
+assert reference, "No network settings: Android's defaults would apply"
+entry = aapt("resources").split("resource " + reference[1], 1)[1]
+network = aapt("xmltree", "--file", re.search(r"\(file\) (\S+)", entry)[1])
 for forbidden in (b"com/google/firebase", b"com/google/android/gms", b"org/unifiedpush"):
     assert forbidden not in code, f"Found {forbidden.decode()}"
-assert "cleartextTrafficPermitted=false" in network, "Unencrypted connections are allowed"
+assert re.search(r"cleartextTrafficPermitted\S*=\"?false", network) and "true" not in network, f"Unencrypted connections are allowed:\n{network}"
 assert "certificates" not in network and "debug-overrides" not in network, "The release build trusts added certificates"
 assert "com.goreecloud.notify.dev" not in manifest, "The development sign-in address is in the release build"
 print("PASS release app: expected permissions only, no backups, no push service, encrypted connections and built-in trust only")

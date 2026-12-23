@@ -32,6 +32,7 @@
     <string name="settings">Settings</string>
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
     <string name="retry">Try again</string>
 
     <string name="receiver_off">Receiving is off</string>
@@ -66,6 +67,18 @@
     <string name="sources_empty_help">Whoever runs your server decides which services can send to you.</string>
     <string name="source_unnamed">Your server doesn\'t say who this is, so it can\'t be turned on.</string>
     <string name="source_unavailable">This source can no longer send to you.</string>
+
+    <string name="during_quiet_hours">Also during quiet hours</string>
+
+    <string name="quiet_hours">Quiet hours</string>
+    <string name="quiet_hours_help">Choose a time each day when alerts wait, on all your devices.</string>
+    <string name="quiet_hours_on_help">Alerts wait until the end, on all your devices. Under Sources you can let important ones through.</string>
+    <string name="quiet_hours_from">From</string>
+    <string name="quiet_hours_until">Until</string>
+    <string name="quiet_hours_same">Choose two different times.</string>
+    <string name="quiet_hours_zone">These times are for %1$s. This phone is in %2$s.</string>
+    <string name="quiet_hours_use_zone">Use this phone\'s time zone</string>
+    <string name="quiet_hours_refused">Your server doesn\'t accept these times or this time zone.</string>
 
     <string name="this_device">This phone</string>
     <string name="device_connected">Connected</string>

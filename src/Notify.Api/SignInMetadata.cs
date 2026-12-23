@@ -33,6 +33,9 @@ public static class SignInMetadata
         }).AllowAnonymous();
     }
 
+    /// <summary>Whether an address can be published here. For hosts that check their settings first.</summary>
+    public static bool IsUsable(string? value) => Usable(value, out _);
+
     private static bool Usable(string? value, out Uri? uri) => Uri.TryCreate(value, UriKind.Absolute, out uri) && uri.Scheme == Uri.UriSchemeHttps &&
         uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 && !value!.EndsWith('/') && !value.Any(char.IsWhiteSpace);
 }

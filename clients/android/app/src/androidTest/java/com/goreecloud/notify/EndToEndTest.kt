@@ -14,6 +14,8 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import com.goreecloud.notify.net.NotifyApi
+import com.goreecloud.notify.net.QuietHours
 import com.goreecloud.notify.receive.ReceiverState
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,6 +27,9 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.regex.Pattern
 
@@ -175,10 +180,46 @@ class EndToEndTest {
         see(By.res("address"), "address").text = address
         see(By.res("sign-in").enabled(true), "sign-in").click()
         see(By.res("password"), "Identity's page")
-        launch()
-        see("Cancel").click()
+        // The page lies on top of the app, so going back leads there. The first time may only close the keyboard.
+        waitFor("the app under Identity's page", 40) {
+            if (!device.hasObject(By.pkg(app.packageName))) device.pressBack()
+            device.wait(Until.findObject(By.text("Cancel")), 2_000)
+        }.click()
         see(By.res("sign-in").enabled(true), "sign-in again")
         assertTrue(app.session.pending == null && !app.session.active)
+    }
+
+    /** Set on this phone, kept by the server: alerts wait, and an allowed source comes through. Starts and ends on Settings. */
+    private fun quietHours(owner: NotifyApi) {
+        fun quietSwitch(on: Boolean) = waitFor("the quiet hours switch, $on") { switch("Quiet hours").takeIf { it.isEnabled && it.isChecked == on } }
+        quietSwitch(false).click()
+        waitFor("quiet hours on the server") { owner.quietHours()?.takeIf { it.start == LocalTime.of(22, 0) && it.end == LocalTime.of(7, 0) } }
+        quietSwitch(true)
+        see("From").click()
+        see("Save")
+        waitFor("the hour") { device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { it.isFocused } }.text = "9"
+        shot("quiet-hours-time")
+        see("Save").click()
+        waitFor("the new time on the server") { true.takeIf { owner.quietHours()!!.start.hour in setOf(9, 21) } }
+        quietSwitch(true)
+        shot("quiet-hours")
+
+        val zone = owner.quietHours()!!.timeZone
+        val now = LocalTime.now(ZoneId.of(zone)).truncatedTo(ChronoUnit.MINUTES)
+        owner.setQuietHours(QuietHours(now.minusHours(1), now.plusHours(1), zone))
+        val waiting = publish("In quiet hours", "This one waits")
+        Thread.sleep(8_000)
+        assertEquals("an alert waits in quiet hours", null, notice(waiting))
+        tab("Sources")
+        see("Also during quiet hours")
+        switch("Also during quiet hours").click()
+        waitFor("the allowed source comes through", 40) { notice(waiting) }
+        waitFor("choice shown") { true.takeIf { switch("Also during quiet hours").isChecked } }
+        shot("sources-quiet-hours")
+        tab("Settings")
+        quietSwitch(true).click()
+        quietSwitch(false)
+        assertEquals("the server forgot the times", null, owner.quietHours())
     }
 
     @Test fun alertsReachThePhone() {
@@ -232,6 +273,7 @@ class EndToEndTest {
         val missed = publish("While paused", "Sent while this phone was not receiving")
         switch("Receive alerts on this phone").click()
         waitFor("missed alert") { notice(missed) }
+        quietHours(owner)
 
         // The inbox, the alert, and another device.
         tab("Inbox")

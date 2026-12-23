@@ -8,6 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.time.Instant
+import java.time.LocalTime
 import java.time.format.DateTimeParseException
 import java.util.UUID
 
@@ -27,7 +28,12 @@ data class Alert(
 
 data class IncomingAlert(val alert: Alert, val generation: Long)
 data class InboxPage(val alerts: List<Alert>, val next: Long)
-data class Source(val publisherId: UUID, val publisherName: String?, val topic: String, val enabled: Boolean, val canEnable: Boolean)
+data class Source(val publisherId: UUID, val publisherName: String?, val topic: String, val enabled: Boolean, val canEnable: Boolean, val duringQuietHours: Boolean)
+data class SourceChoice(val enabled: Boolean, val duringQuietHours: Boolean)
+
+/** One daily period in which alerts wait on the server. It may cross midnight. */
+data class QuietHours(val start: LocalTime, val end: LocalTime, val timeZone: String)
+
 data class Device(val id: UUID, val name: String, val lastSeen: Instant?, val connected: Boolean)
 
 enum class Refusal { SignedOut, NotAllowed, DeviceRemoved, TooManyDevices, Invalid, Unavailable, Unexpected }
@@ -81,7 +87,7 @@ class NotifyApi(private val server: ServerAddress, private val token: () -> Stri
             val page = call("GET", path)
             page.getJSONArray("consents").map {
                 val publisher = it.getJSONObject("publisher")
-                all += Source(publisher.uuid("id"), publisher.text("name"), it.getString("topic"), it.getBoolean("enabled"), it.getBoolean("canEnable"))
+                all += Source(publisher.uuid("id"), publisher.text("name"), it.getString("topic"), it.getBoolean("enabled"), it.getBoolean("canEnable"), it.optBoolean("duringQuietHours"))
             }
             val next = page.optJSONObject("nextCursor") ?: return all
             path = "/v1/delivery-consents?limit=100&afterPublisher=${next.uuid("afterPublisher")}&afterTopic=" +
@@ -90,10 +96,25 @@ class NotifyApi(private val server: ServerAddress, private val token: () -> Stri
         return all
     }
 
-    fun setSource(publisher: UUID, topic: String, enabled: Boolean): Boolean = read {
+    /** Without a choice for quiet hours, the server keeps the one it has. */
+    fun setSource(publisher: UUID, topic: String, enabled: Boolean, duringQuietHours: Boolean? = null): SourceChoice = read {
         val choice = JSONObject().put("publisher", publisher.toString()).put("topic", topic).put("enabled", enabled)
-        call("PUT", "/v1/delivery-consents", choice).getBoolean("enabled")
+        if (duringQuietHours != null) choice.put("duringQuietHours", duringQuietHours)
+        call("PUT", "/v1/delivery-consents", choice).let { SourceChoice(it.getBoolean("enabled"), it.optBoolean("duringQuietHours")) }
     }
+
+    /** Null while quiet hours are off. */
+    fun quietHours(): QuietHours? = read { quiet(call("GET", "/v1/quiet-hours")) }
+
+    /** Null turns them off, and the server forgets the times. */
+    fun setQuietHours(hours: QuietHours?): QuietHours? = read {
+        val wanted = JSONObject().put("enabled", hours != null)
+        if (hours != null) wanted.put("start", hours.start.toString()).put("end", hours.end.toString()).put("timeZone", hours.timeZone)
+        quiet(call("PUT", "/v1/quiet-hours", wanted))
+    }
+
+    private fun quiet(json: JSONObject) =
+        if (json.getBoolean("enabled")) QuietHours(LocalTime.parse(json.getString("start")), LocalTime.parse(json.getString("end")), json.getString("timeZone")) else null
 
     override fun confirm(device: UUID, alert: UUID, generation: Long): Boolean = read {
         val receipt = JSONObject().put("eventId", alert.toString()).put("generation", generation)

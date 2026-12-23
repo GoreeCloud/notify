@@ -17,7 +17,7 @@ internal sealed record MaintenanceConfig(string Login, int EveryHours, int? Expi
 
 /// <summary>The one settings file. Nothing has a built-in address, and nothing is read from the environment.</summary>
 internal sealed record ServerConfig(ListenConfig Listen, IdentityConfig Identity, DatabaseConfig Database, Guid Tenant,
-    string WorkerLogin, GrantConfig[] Grants, MaintenanceConfig? Maintenance = null)
+    string WorkerLogin, GrantConfig[] Grants, MaintenanceConfig? Maintenance = null, string? PublicAddress = null)
 {
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -49,6 +49,7 @@ internal sealed record ServerConfig(ListenConfig Listen, IdentityConfig Identity
         foreach (var (name, path) in new[] { ("listen.certificate", Listen.Certificate), ("listen.key", Listen.Key), ("identity.secretFile", Identity.SecretFile),
             ("identity.rootCertificate", Identity.RootCertificate ?? "/"), ("database.rootCertificate", Database.RootCertificate), ("database.passwordDirectory", Database.PasswordDirectory) })
             Require(Path.IsPathFullyQualified(path), name + " must be a full path.");
+        Require(PublicAddress is null || SignInMetadata.IsUsable(PublicAddress), "publicAddress must be the https address that people type into the app, without a slash at the end.");
         Require(Tenant != Guid.Empty, "tenant is missing.");
         Require(Grants.Length is >= 1 and <= 128, "grants needs 1 to 128 entries.");
         Require(Maintenance is null || Maintenance is { EveryHours: >= 1 and <= 168, ExpireHeldAfterDays: null or (>= 1 and <= 365) }, "maintenance is out of range.");

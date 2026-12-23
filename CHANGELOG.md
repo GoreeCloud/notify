@@ -81,3 +81,6 @@ On Home Server the check said PASS although too little memory was free and no co
 
 ## Development increment — quiet hours
 A person can set one daily period in which alerts wait, and choose sources that may deliver anyway. Migration 012. Waiting costs no attempt, local time and clock changes are followed, and turning it off deletes the times. No app screen yet, nothing deployed.
+
+## Development increment — sign-in address and quiet hours for the Android app
+The server program tells the app where people sign in (`publicAddress`). The app sets quiet hours and chooses the sources that may still come through. The sign-in tests now leave the browser the way a person does, and the release check finds the network settings under their shortened name. No publication, no approved registration, no physical phone test.
