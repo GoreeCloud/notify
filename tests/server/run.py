@@ -388,6 +388,36 @@ def lose_the_database(identity, config, phone):
     check([e["payload"]["body"] for e in missed] == ["After the restore"] and ahead.events[0]["payload"]["body"] == "After the restore", "a phone that was ahead receives the next alert")
 
 
+def the_sender(identity):
+    """The program that other servers use to send alerts, with the real server and the real sign-in."""
+    me = identity.sign_in("alex")["access_token"]
+    (work / "sender-secret").write_text(identity.publisher_secret)
+    (work / "sender-secret").chmod(0o600)
+    (work / "sender.json").write_text(json.dumps({"notify": f"https://localhost:{port}", "issuer": issuer, "clientId": "front-door", "secretFile": str(work / "sender-secret"),
+                                                  "rootCertificate": str(etc / "ca.crt"), "waitingFolder": str(work / "sender-waiting")}))
+
+    def tool(*args):
+        return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "clients/sender/gc_notify.py"), "--settings", str(work / "sender.json"), *args], capture_output=True, text=True, timeout=120)
+
+    def titles():
+        return [e["payload"].get("title") for e in call("GET", "/v1/notifications?limit=100", me)[1]["events"]]
+    done = [tool("check"), tool("send", "--topic", TOPIC, "--title", "Sent by the tool", "--level", "warning")]
+    check([d.returncode for d in done] == [0, 0] and titles().count("Sent by the tool") == 1, "the sender signs in and its alert is in the inbox")
+    done.append(tool("send", "--topic", "alerts/not-granted", "--title", "Not allowed"))
+    check(done[-1].returncode == 75 and "may not send to this topic" in done[-1].stderr, "a topic without a grant is reported")
+    shutil.rmtree(work / "sender-waiting")
+    docker("stop", "-t", "15", RUN + "-server")
+    done.append(tool("send", "--topic", TOPIC, "--title", "During the outage"))
+    docker("start", RUN + "-server")
+    until(lambda: status("GET", "/health/ready") == 200, 60, "ready after the outage")
+    done.append(tool("send-waiting"))
+    check([d.returncode for d in done[-2:]] == [75, 0] and titles().count("During the outage") == 1, "an alert from an outage arrives once Notify is back")
+    check(not any(s in d.stdout + d.stderr for s in sent for d in done), "the sender shows no secret or token")
+    # No phone was connected. Without this, these alerts would still be waiting in the next test.
+    mine = [e["eventId"] for e in call("GET", "/v1/notifications?limit=100", me)[1]["events"] if "title" in e["payload"]]
+    assert call("POST", "/v1/notifications/delete", me, {"eventIds": mine})[1] == {"deleted": 2}
+
+
 def main():
     docker("build", "-q", "-t", RUN, "-f", str(ROOT / "src/Notify.Server/Containerfile"), str(ROOT))
     user = json.loads(docker("image", "inspect", RUN).stdout)[0]["Config"]["User"]
@@ -567,6 +597,7 @@ def main():
     check(not any(s in written for s in sent) and CONTENT not in written and "/v1/" not in written and not any(s in written for s in identity.subjects.values()),
           "the log holds no token, secret, alert, address or person")
     check(all(" GoreeCloud.Notify." in line for line in written.splitlines()) and written.count("Access token refused: format") == 1, "the log holds only Notify's own lines, one for each refusal")
+    the_sender(identity)
     lose_the_database(identity, fewer, phone)
     print(f"SERVER_TEST_PASSED {checks} checks", flush=True)
 

@@ -1,0 +1,13 @@
+# Use it from another service of the same account: OnFailure=goreecloud-notify-failure@%n.service
+[Unit]
+Description=Tell GoreeCloud Notify that %i failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B %h/.local/bin/gc-notify send --topic servers/failures --title "%i failed on %H" --level warning --repeat-after 60
+# 75 means that the alert is stored and will be sent later.
+SuccessExitStatus=75
+TimeoutStartSec=180
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
