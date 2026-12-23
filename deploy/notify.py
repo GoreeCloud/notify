@@ -332,7 +332,7 @@ def add_person(args):
             new_login(f"{login}_{kind}", "notify_recipient")
             sql(f"INSERT INTO notify_access.read_grant(role_oid,role_name,tenant,recipient,active{COLUMN[kind]}) SELECT oid,rolname,'{tenant}','{inbox}',true{',true' if COLUMN[kind] else ''} "
                 f"FROM pg_roles WHERE rolname='{login}_{kind}';")
-        people[args.name] = {"subject": found["id"], "login": login, "inbox": inbox}
+        people[args.name] = {"subject": found[0]["id"], "login": login, "inbox": inbox}
         private(state("people.json"), json.dumps(people, indent=2))
         apply()
         restart_if_running()
