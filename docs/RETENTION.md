@@ -19,7 +19,7 @@ The periods are written into the database function, so no caller can pass a wron
 
 ## Running it
 
-1. Take a backup and verify that it restores.
+1. Take a backup and verify that it restores. See [BACKUP.md](BACKUP.md).
 2. Give one dedicated worker login `purge` on its `worker_grant`. It defaults to false, and delivery workers do not gain it.
 3. Call `CountDueRecordsAsync` and review the counts. It removes nothing.
 4. Call `RemoveDueRecordsAsync` with a limit of 1 to 1,000, and repeat until every count is below the limit.

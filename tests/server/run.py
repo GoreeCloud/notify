@@ -131,7 +131,7 @@ def start_database():
         docker("cp", str(work / source), f"{RUN}-db:{data}{target}")
     docker("exec", "-u", "0", RUN + "-db", "sh", "-ec", f"cd {data}; chown postgres:postgres server.crt server.key; chmod 600 server.key")
     docker("exec", "-i", "-u", "postgres", RUN + "-db", "sh", "-c", f"cat > {data}pg_hba.conf",
-           feed="local all postgres trust\nhostssl notify all 127.0.0.1/32 scram-sha-256\nhostnossl all all 127.0.0.1/32 reject\n")
+           feed="local all postgres trust\nlocal replication postgres trust\nhostssl notify all 127.0.0.1/32 scram-sha-256\nhostnossl all all 127.0.0.1/32 reject\n")
     for file in sorted((ROOT / "storage/postgres").glob("[0-9]*.sql")):
         psql(file.read_text())
     sql = ["SET password_encryption='scram-sha-256';"]
@@ -348,6 +348,46 @@ def reload(expect, seconds=20):
     until(lambda: logs().count(expect) > before, seconds, "reload: " + expect)
 
 
+def lose_the_database(identity, config, phone):
+    """Copy the running database, go on using it, then lose it and continue with the copy."""
+    me, door = identity.sign_in("alex")["access_token"], identity.service_token()
+
+    def publish(text):
+        return call("POST", "/v1/notifications", door, {"topic": TOPIC, "payload": {"body": text}}, key=secrets.token_hex(8))[0]
+    then = call("GET", "/v1/notifications", me)[1]
+    docker("exec", "-u", "postgres", RUN + "-db", "sh", "-ec", "cd /tmp; pg_basebackup -D copy -c fast -X stream; pg_verifybackup -q copy; cp -a copy damaged; printf x >> damaged/global/pg_filenode.map")
+    check(docker("exec", "-u", "postgres", RUN + "-db", "pg_verifybackup", "-q", "/tmp/damaged", ok=False).returncode != 0, "the running database can be copied, and a damaged copy is noticed")
+    docker("cp", RUN + "-db:/tmp/copy", str(work / "copy"))
+    status("POST", "/v1/notifications/delete", me, {"eventIds": [then["events"][0]["eventId"]]})
+    assert [publish("Lost one"), publish("Lost two")] == [201, 201]
+    phone_at = call("GET", "/v1/notifications", me)[1]["nextCursor"]
+
+    started = time.monotonic()
+    docker("stop", "-t", "15", RUN + "-server")
+    docker("create", "--name", RUN + "-restored", "--network", f"container:{RUN}-db", "--pids-limit", "256", "--memory", "512m", "--security-opt", "no-new-privileges",
+           POSTGRES, "-c", "listen_addresses=127.0.0.1", "-c", "port=5433", "-c", "log_statement=none")
+    docker("cp", f"{work / 'copy'}/.", RUN + "-restored:/var/lib/postgresql/data")
+    docker("start", RUN + "-restored")
+
+    def restored(sql):
+        return docker("exec", "-i", RUN + "-restored", "psql", "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-p", "5433", "-d", "notify", feed=sql, ok=False).stdout.strip()
+    until(lambda: restored("SELECT 1") == "1", 60, "restored database")
+    check(int(restored("SELECT max(last_seq) FROM notify.stream")) < phone_at, "an older copy would reuse alert numbers that the phone has already passed")
+    restored((ROOT / "storage/postgres/after-restore.sql").read_text())
+    save({**config, "database": {**config["database"], "port": 5433}})
+    docker("start", RUN + "-server")
+    until(lambda: status("GET", "/health/ready") == 200, 60, "ready on the restored database")
+    took = time.monotonic() - started
+    now = call("GET", "/v1/notifications", me)[1]
+    check([e["eventId"] for e in now["events"]] == [e["eventId"] for e in then["events"]] and status("GET", "/v1/delivery-consents", me) == 200 and status("GET", "/v1/devices", me) == 200,
+          f"Notify runs on the restored copy with the same logins and inbox ({took:.0f} s)")
+    ahead = Stream(me, phone)
+    assert publish("After the restore") == 201
+    missed = call("GET", f"/v1/notifications?after={phone_at}", me)[1]["events"]
+    until(lambda: ahead.events, 15, "alert after the restore")
+    check([e["payload"]["body"] for e in missed] == ["After the restore"] and ahead.events[0]["payload"]["body"] == "After the restore", "a phone that was ahead receives the next alert")
+
+
 def main():
     docker("build", "-q", "-t", RUN, "-f", str(ROOT / "src/Notify.Server/Containerfile"), str(ROOT))
     user = json.loads(docker("image", "inspect", RUN).stdout)[0]["Config"]["User"]
@@ -513,6 +553,7 @@ def main():
     check(not any(s in written for s in sent) and CONTENT not in written and "/v1/" not in written and not any(s in written for s in identity.subjects.values()),
           "the log holds no token, secret, alert, address or person")
     check(all(" GoreeCloud.Notify." in line for line in written.splitlines()) and written.count("Access token refused: format") == 1, "the log holds only Notify's own lines, one for each refusal")
+    lose_the_database(identity, fewer, phone)
     print(f"SERVER_TEST_PASSED {checks} checks", flush=True)
 
 
@@ -522,7 +563,7 @@ except BaseException:
     print("--- server log ---\n" + logs()[-6000:], file=sys.stderr)
     raise
 finally:
-    for name in ("server", "identity", "db"):
+    for name in ("server", "identity", "restored", "db"):
         docker("rm", "-fv", f"{RUN}-{name}", ok=False)
     docker("network", "rm", RUN, ok=False)
     docker("rmi", "-f", RUN, ok=False)

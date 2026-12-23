@@ -29,3 +29,5 @@ The access-token check and the five approved permissions are implemented and tes
 Call limits and grant changes without a restart are implemented and tested. The access-token check also passed against the real Identity engine. Next: a host that uses these parts, still without a live issuer. See OPERATIONS.md.
 
 The server program puts the finished parts together and is tested as a container with a disposable Identity engine and database. Next: the sign-in address for apps from PR #17, then a staging plan with a verified backup. Real use still waits for an approved Identity. See SERVER.md.
+
+Copying the running database and restoring it under the real server are tested. Next: a package for a private trial with made-up accounts, rehearsed on a disposable machine. See BACKUP.md.
