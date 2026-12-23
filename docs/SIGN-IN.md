@@ -11,7 +11,7 @@ The founder approved these on 2026-12-22.
 | `notify.events.publish` | Services | Publish |
 | `notify.inbox.read` | People | Read the inbox |
 | `notify.inbox.delete` | People | Delete from the inbox |
-| `notify.consents.manage` | People | List and change consent |
+| `notify.consents.manage` | People | List and change consent, and set quiet hours |
 | `notify.devices.use` | People | Register, remove, confirm and stream on a device |
 
 A permission only allows asking. The stream grant and the database still decide which stream the caller may use. The permission rule is part of every endpoint (`NotifyPermissions`), so a host cannot leave it out.

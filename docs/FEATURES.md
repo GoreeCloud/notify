@@ -29,3 +29,5 @@ Recipient deletion: permanently delete own notifications and stop their pending 
 Sender: a program for servers and scripts that keeps an alert until Notify accepts it, skips repeats of the same trouble, and reports failed services. Not installed anywhere. See clients/sender/README.md.
 
 Retention cleanup: count or remove finished delivery records, old consent history and deletion records after fixed periods. Inbox notifications are never removed. Not scheduled. See RETENTION.md.
+
+Quiet hours: one daily period in the person's own time zone in which alerts wait without losing an attempt, with exceptions for each source. Through the database, adapter and REST module. No screen in the app yet. See QUIET-HOURS.md.

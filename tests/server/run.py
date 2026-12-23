@@ -539,6 +539,20 @@ def main():
     check(mine.events[1]["payload"]["body"] == CONTENT + " after", "alerts still arrive after the changes")
     call("POST", f"/v1/devices/{phone}/confirmations", me, {"eventId": mine.events[1]["eventId"], "generation": mine.events[1]["generation"]})
 
+    # A quiet night. The clock is the server's own, so the period is set around this moment.
+    def clock(minutes):
+        return time.strftime("%H:%M", time.gmtime(time.time() + 60 * minutes))
+    before_night = len(mine.events)
+    code, body, _ = call("PUT", "/v1/quiet-hours", me, {"enabled": True, "start": clock(-60), "end": clock(60), "timeZone": "Etc/UTC"})
+    check(code == 200 and body["quietNow"] and publish(CONTENT + " at night") == 201, "a person sets quiet hours, and an alert is published")
+    time.sleep(6)  # Three times the pause between two looks at the database.
+    check(len(mine.events) == before_night and call("GET", "/v1/notifications", me)[1]["events"][-1]["payload"]["body"] == CONTENT + " at night", "the phone stays quiet, and the alert is in the inbox")
+    check(status("PUT", "/v1/quiet-hours", me, {"enabled": False}) == 200, "quiet hours end")
+    until(lambda: len(mine.events) == before_night + 1, 15, "alert after the night")
+    check(mine.events[-1]["payload"]["body"] == CONTENT + " at night", "the alert that waited arrives")
+    call("POST", f"/v1/devices/{phone}/confirmations", me, {"eventId": mine.events[-1]["eventId"], "generation": mine.events[-1]["generation"]})
+    until(lambda: psql("SELECT count(*) FROM notify.outbox WHERE state='dispatched'") == "3", 10, "recorded deliveries")
+
     # Things that go wrong.
     psql("UPDATE notify_access.worker_grant SET active=false WHERE role_name='worker'")
     psql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename='worker'")
@@ -572,13 +586,13 @@ def main():
     psql("UPDATE notify.outbox SET finished_at=clock_timestamp()-interval '31 days' WHERE state='dispatched'")
     docker("start", RUN + "-server")
     until(lambda: status("GET", "/health/ready") == 200, 60, "ready after a restart")
-    check(len(call("GET", "/v1/notifications", me)[1]["events"]) == 3, "the inbox is complete after a restart")
+    check(len(call("GET", "/v1/notifications", me)[1]["events"]) == 4, "the inbox is complete after a restart")
     written = logs()
-    check("retention period: 2 delivered" in written and "Housekeeping: removed" not in written and psql(due) == "2", "housekeeping counts and removes nothing unless told to")
+    check("retention period: 3 delivered" in written and "Housekeeping: removed" not in written and psql(due) == "3", "housekeeping counts and removes nothing unless told to")
     save({**fewer, "maintenance": {**good["maintenance"], "removeDueRecords": True}})
     docker("restart", "-t", "15", RUN + "-server")
-    until(lambda: "Housekeeping: removed 2 records" in logs() and status("GET", "/health/ready") == 200, 60, "removal")
-    check(psql(due) == "0" and len(call("GET", "/v1/notifications", me)[1]["events"]) == 3, "told to, it removes only the due records and never the inbox")
+    until(lambda: "Housekeeping: removed 3 records" in logs() and status("GET", "/health/ready") == 200, 60, "removal")
+    check(psql(due) == "0" and len(call("GET", "/v1/notifications", me)[1]["events"]) == 4, "told to, it removes only the due records and never the inbox")
     written = logs()
     check(not any(s in written for s in sent) and CONTENT not in written and "/v1/" not in written and not any(s in written for s in identity.subjects.values()),
           "the log holds no token, secret, alert, address or person")

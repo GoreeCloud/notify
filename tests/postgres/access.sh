@@ -108,3 +108,4 @@ echo 'POSTGRES_ACCESS_FIXTURE_PASSED'
 . tests/postgres/devices.sh
 . tests/postgres/recipient-deletion.sh
 . tests/postgres/retention-cleanup.sh
+. tests/postgres/quiet-hours.sh
