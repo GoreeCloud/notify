@@ -57,3 +57,6 @@ Native app that receives alerts over its own connection, with inbox, sources, de
 
 ## Development increment — limits and access changes
 Notify limits how often and how many at once each caller may call, also before it asks Identity, and answers 429 with a waiting time. Access can be added, removed or given a new credential without a restart: running calls finish and a removed person's alert stream ends at once. No new packages and no database change.
+
+## Development increment — server program
+One program with the endpoints, sign-in check, limits, delivery and optional housekeeping. It reads one strict settings file, keeps secrets in separate files, speaks only HTTPS, waits for Identity and the database, and changes grants, passwords and the certificate without a restart. Tested as a container with a real database and a throwaway Identity engine. No published image, issuer or deployment.

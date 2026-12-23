@@ -1,0 +1,22 @@
+# Notify server. Build from the repository root:
+#   docker build -f src/Notify.Server/Containerfile .
+# Both bases are pinned: .NET SDK 10.0.405 and ASP.NET Core 10.0.16 without a shell or package manager.
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
+WORKDIR /src
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1
+COPY tests/Notify.Postgres.Tests/NuGet.Config ./
+COPY engines/ engines/
+COPY src/ src/
+RUN dotnet restore src/Notify.Server --locked-mode --configfile NuGet.Config
+RUN --network=none dotnet publish src/Notify.Server -c Release --no-restore -p:UseAppHost=false -o /app
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled@sha256:b0d2fb5222beaf8dd6501192a8cafbef42a04fcfcc72602ecd4c4e756aacc2fb
+# No debugger or profiler can attach.
+ENV DOTNET_EnableDiagnostics=0
+COPY --from=build /app /app
+COPY LICENSE src/Notify.Server/THIRD-PARTY-NOTICES.txt /app/licenses/
+USER 1654
+EXPOSE 8443
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s CMD ["dotnet", "/app/Notify.Server.dll", "health", "/etc/notify/config.json"]
+ENTRYPOINT ["dotnet", "/app/Notify.Server.dll"]
+CMD ["run", "/etc/notify/config.json"]

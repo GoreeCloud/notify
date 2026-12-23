@@ -27,3 +27,5 @@ Delivery consent and payload preparation candidate independently tested on prote
 The access-token check and the five approved permissions are implemented and tested with an in-memory issuer. Next: run the check against the real Identity engine, then an approved issuer and a host. See SIGN-IN.md.
 
 Call limits and grant changes without a restart are implemented and tested. The access-token check also passed against the real Identity engine. Next: a host that uses these parts, still without a live issuer. See OPERATIONS.md.
+
+The server program puts the finished parts together and is tested as a container with a disposable Identity engine and database. Next: the sign-in address for apps from PR #17, then a staging plan with a verified backup. Real use still waits for an approved Identity. See SERVER.md.
