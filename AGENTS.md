@@ -36,3 +36,5 @@ This repository owns the independent Notify source, imported Notifo subset, offl
 - Review docs/SERVER.md before changing src/Notify.Server. Never add a default address, a plain HTTP listener, settings from the environment, or a secret in the settings file or log. A failed reload must change nothing. Housekeeping must not remove records unless the operator turned it on. Run python3 tests/server/run.py.
 
 - Review docs/BACKUP.md before changing how alerts are numbered or how grants refer to logins. A restored copy must never make a phone miss alerts silently.
+
+- Review trial/README.md before changing trial. It must never use real accounts, listen beyond this computer, write a copy to the computer's own disk, or delete anything that it did not make. Run it only through the hosted rehearsal unless the founder approved an installation.

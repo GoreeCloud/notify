@@ -63,3 +63,6 @@ One program with the endpoints, sign-in check, limits, delivery and optional hou
 
 ## Development increment — backup and restore
 A tested way to copy the running database and restore it. An export with pg_dump cannot be used, because access records would refuse every login. A small step after a restore keeps phones from missing new alerts. No schedule and no deployment.
+
+## Development increment — private trial package
+One program that installs, tests, watches and removes a seven-day trial with made-up accounts, including encrypted nightly copies that are restored and tested at once. Rehearsed on a disposable machine only. Not installed anywhere.

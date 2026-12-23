@@ -1,0 +1,138 @@
+# Private trial only. trial.py supplies every variable and removes everything again.
+name: goreecloud-notify-trial
+
+x-locked: &locked
+  user: "${TRIAL_UID:?}:${TRIAL_GID:?}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: 5m, max-file: "2"}
+
+x-postgres: &postgres
+  <<: *locked
+  image: docker.io/library/postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+  pids_limit: 256
+
+services:
+  identity-database:
+    <<: *locked
+    image: docker.io/library/mariadb@sha256:18a884978dccdcf201eafc7a38d0ca86fec6d37000abf68da951337e1abb4529
+    environment:
+      MARIADB_DATABASE: identity
+      MARIADB_USER: identity
+      MARIADB_PASSWORD_FILE: /run/trial/password
+      MARIADB_ROOT_PASSWORD_FILE: /run/trial/root-password
+    volumes:
+      - "${TRIAL_STATE:?}/identity-database:/var/lib/mysql"
+      - "${TRIAL_STATE:?}/identity-database-secrets:/run/trial:ro"
+    tmpfs: ["/tmp:mode=1777", "/run/mysqld:mode=1777"]
+    networks: [identity-data]
+    mem_limit: 512m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  identity:
+    <<: *locked
+    image: goreecloud-notify-trial-identity:local
+    pull_policy: never
+    environment:
+      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx768m"
+    volumes:
+      - "${TRIAL_STATE:?}/identity:/run/trial:ro"
+    tmpfs: ["/tmp:mode=1777", "/opt/identity/data:mode=1777"]
+    networks:
+      identity-data: {}
+      entrance: {aliases: [identity.notify-trial.internal]}
+    # This machine only.
+    ports: ["127.0.0.1:18853:18853"]
+    mem_limit: 1536m
+    pids_limit: 512
+    stop_grace_period: 30s
+    depends_on:
+      identity-database: {condition: service_healthy}
+
+  database:
+    <<: *postgres
+    environment: &database-environment
+      POSTGRES_DB: notify
+      POSTGRES_PASSWORD_FILE: /run/trial/password
+      POSTGRES_INITDB_ARGS: --data-checksums
+      PGDATA: /data/pg
+    command: &database-command
+      ["-c", "listen_addresses=*", "-c", "hba_file=/run/trial/pg_hba.conf", "-c", "ssl=on", "-c", "ssl_cert_file=/run/trial/tls.crt",
+       "-c", "ssl_key_file=/run/trial/tls.key", "-c", "log_statement=none", "-c", "log_min_error_statement=panic"]
+    volumes:
+      - "${TRIAL_STATE:?}/database:/data"
+      - "${TRIAL_STATE:?}/database-secrets:/run/trial:ro"
+    tmpfs: ["/tmp:mode=1777", "/var/run/postgresql:mode=1777"]
+    networks:
+      notify-data: {aliases: [database.notify-trial.internal]}
+    mem_limit: 512m
+    stop_grace_period: 30s
+    healthcheck: &database-health
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "notify"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  notify:
+    <<: *locked
+    image: goreecloud-notify-trial-server:local
+    pull_policy: never
+    volumes:
+      - "${TRIAL_STATE:?}/notify:/etc/notify:ro"
+    networks:
+      notify-data: {}
+      entrance: {aliases: [notify.notify-trial.internal]}
+    ports: ["127.0.0.1:18855:18855"]
+    mem_limit: 384m
+    pids_limit: 128
+    stop_grace_period: 15s
+
+  # Only while a copy is being tested. The restored data stays in memory.
+  restored-database:
+    <<: *postgres
+    profiles: [restore]
+    restart: "no"
+    environment: *database-environment
+    # Waits for the copy to be unpacked, then starts on it.
+    entrypoint: ["bash", "-c", "until [ -e /tmp/unpacked ]; do sleep 0.2; done; exec docker-entrypoint.sh postgres \"$$@\"", "restored"]
+    command: *database-command
+    volumes:
+      - "${TRIAL_STATE:?}/database-secrets:/run/trial:ro"
+    tmpfs: ["/tmp:mode=1777", "/var/run/postgresql:mode=1777", "/data:mode=1777,size=400m"]
+    networks:
+      restore-data: {aliases: [database.notify-trial.internal]}
+    mem_limit: 640m
+    healthcheck: *database-health
+
+  restored-notify:
+    <<: *locked
+    profiles: [restore]
+    restart: "no"
+    image: goreecloud-notify-trial-server:local
+    pull_policy: never
+    volumes:
+      - "${TRIAL_STATE:?}/notify:/etc/notify:ro"
+    networks:
+      restore-data: {}
+      entrance: {}
+    ports: ["127.0.0.1:18857:18855"]
+    mem_limit: 384m
+    pids_limit: 128
+
+networks:
+  identity-data: {internal: true}
+  notify-data: {internal: true}
+  restore-data: {internal: true}
+  entrance:
+    driver_opts:
+      # The containers can answer this machine, but cannot reach the internet.
+      com.docker.network.bridge.enable_ip_masquerade: "false"
