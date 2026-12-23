@@ -95,4 +95,4 @@ Needs JDK 21, Gradle 9.4.1 and Android platform 37.1.
 
 The second command starts a disposable server with its worker, its database and a real Identity engine (upstream Keycloak 26.8.4), and runs the app against them on an emulator with Chrome. It covers signing in with the browser, renewal, a sign-in that ends at Identity, delivery, deep sleep, losing the network, pausing, quiet hours, removal and a restart. It erases the development app on that emulator and makes it trust a throwaway certificate. `tests/android/release-start.sh` opens the release build once.
 
-The UI module in `vendor/gc-ui` is an unchanged copy; `verify.py` checks it. Icons come from Keyline (MIT, `licenses/keyline.txt`), and the bell from GoreeCloud/brand-assets.
+The UI module in `vendor/gc-ui` is an unchanged copy; `verify.py` checks it. Icons come from Keyline (MIT, `licenses/keyline.txt`), and the app icon from [GoreeCloud/brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/notify). `brand.sha256` pins its files.

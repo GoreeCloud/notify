@@ -255,6 +255,11 @@ class EndToEndTest {
         assertEquals("a source that is off stays silent", null, notice(unwanted))
         waitFor("confirmation reached the server", 15, ASKING) { true.takeIf { owner.devices().single().connected } }
 
+        device.openNotification()
+        see("Someone is at the door")
+        shot("notification")
+        device.pressBack()
+
         // While the phone sleeps deeply.
         device.pressHome()
         device.sleep()

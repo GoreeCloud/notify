@@ -29,8 +29,10 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager --install "platforms;android-37.1" "build-tools;36.0.0"
-      - name: Shared UI source is unchanged
-        run: python3 vendor/gc-ui/verify.py
+      - name: Shared UI source and official icon are unchanged
+        run: |
+          python3 vendor/gc-ui/verify.py
+          sha256sum -c brand.sha256
       - run: gradle :gc-ui-compose:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:lintRelease :app:assembleRelease
       - name: Release build trusts no test certificate and has no outside push service
         run: python3 ../../tests/android/check_release.py app/build/outputs/apk/release/app-release-unsigned.apk "$ANDROID_HOME/build-tools/36.0.0"

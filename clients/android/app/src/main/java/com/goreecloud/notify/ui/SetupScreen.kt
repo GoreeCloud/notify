@@ -28,10 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,7 +58,7 @@ fun SetupScreen(app: NotifyApp, notice: Int?) {
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Bell()
+            AppIcon()
             Text(stringResource(R.string.tagline), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ScreenTitle(stringResource(R.string.setup_title), Modifier.padding(top = 16.dp))
             OutlinedTextField(
@@ -97,9 +96,8 @@ fun SetupScreen(app: NotifyApp, notice: Int?) {
     }
 }
 
-/** The official Notify icon, drawn from the same shapes as the launcher icon. */
+/** The official Notify icon, drawn from the same layers as the launcher icon. */
 @Composable
-private fun Bell() = Box(
-    Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFF7277ED), Color(0xFF4B62C8)))),
-    contentAlignment = Alignment.Center,
-) { Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(88.dp)) }
+private fun AppIcon() = Box(
+    Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(colorResource(R.color.notify_launcher_background)), contentAlignment = Alignment.Center,
+) { Image(painterResource(R.drawable.notify_launcher_foreground), null, Modifier.requiredSize(116.dp)) }

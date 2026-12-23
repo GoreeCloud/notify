@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- From the official Notify icon in GoreeCloud/brand-assets. -->
-    <color name="brand">#4B62C8</color>
+    <!-- The phone screen in the official Notify icon in GoreeCloud/brand-assets. -->
+    <color name="brand">#7A5BC7</color>
 </resources>
