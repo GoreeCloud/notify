@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import android.service.notification.StatusBarNotification
+import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -157,7 +158,6 @@ class EndToEndTest {
         see(By.res("sign-in").enabled(true), "sign-in").click()
         passwordPage()
         state(ReceiverState.Connected)
-        see("No alerts yet")
         if (Build.VERSION.SDK_INT >= 33 && !manager.areNotificationsEnabled()) {
             see("Turn on").click()
             val allow = By.res(Pattern.compile(".*:id/permission_allow_button"))
@@ -205,7 +205,12 @@ class EndToEndTest {
         assertEquals(LocalTime.of(22, 0) to LocalTime.of(7, 0), owner.quietHours()?.let { it.start to it.end })
         see("From").click()
         see("Save")
-        waitFor("the hour") { device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { it.isFocused } }.text = "9"
+        fun hour() = device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { it.isFocused }
+        waitFor("the hour") { hour() }
+        // A real key, because the field reads digits as a person types them. One digit replaces the old hour.
+        Thread.sleep(1_000)
+        device.pressKeyCode(KeyEvent.KEYCODE_9)
+        waitFor("the typed hour") { hour()?.takeIf { it.text?.trimStart('0') == "9" } }
         shot("quiet-hours-time")
         see("Save").click()
         see(By.text(Pattern.compile("0?9:00.*")), "the new time")
@@ -234,6 +239,7 @@ class EndToEndTest {
     @Test fun alertsReachThePhone() {
         cancelSignIn()
         signIn()
+        see("No alerts yet")
         val owner = app.api()!!
         val firstRefresh = app.session.grant!!.refreshToken
         shot("inbox-empty")
