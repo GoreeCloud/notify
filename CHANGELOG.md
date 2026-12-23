@@ -69,3 +69,6 @@ One program that installs, tests, watches and removes a seven-day trial with mad
 
 ## Development increment — the private trial pauses when memory is low
 On Home Server, builds from other work pushed free memory below the limit, and the trial stopped for good after 21 minutes. It now gives its memory back, and resumes by itself. Leaks still stop it for good.
+
+## Development increment — a skipped copy no longer passes the trial's check
+On Home Server the check said PASS although too little memory was free and no copy was made. It now fails in that case. The report counts at most one good copy for each day.

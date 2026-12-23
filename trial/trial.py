@@ -501,6 +501,12 @@ def copy(_=None):
         make_and_test_copy()
 
 
+def copy_now():
+    """For the checks: a skipped copy proves nothing, so it is a failure here."""
+    copy()
+    assert "skipped" not in lines("copies.jsonl")[-1], "no copy was tested, because the trial is paused or too little memory is free"
+
+
 def make_and_test_copy():
     options, started, result = load("options.json"), time.monotonic(), {"time": stamp(), "ok": False}
     if paused() or free_memory() < options["resume_gb"]:
@@ -877,7 +883,7 @@ def report(_=None):
     summary = {
         **score(results, time.time()), "slowest_seconds": max((line["seconds"] or 0 for line in tries), default=None),
         "strangers_answered": sum(line["outsider"] not in REFUSED for line in tries), "paused_now": paused(),
-        "inbox": None if paused() else exactly_once(), "copies_good": sum(line["ok"] for line in copies),
+        "inbox": None if paused() else exactly_once(), "copies_good": len({line["time"][:10] for line in copies if line["ok"]}),
         "copies_failed": sum(not line["ok"] and "skipped" not in line for line in copies), "copies_skipped": sum("skipped" in line for line in copies), "lowest_memory_gb": min((line["memory_gb"] for line in results), default=None),
         "found_in_logs": names_and_secrets(), "stopped_itself": (STATE / "STOPPED").exists()}
     summary["pass_so_far"] = (bool(tries) and summary["delivered_percent"] >= 99 and not summary["strangers_answered"] and not any((summary["inbox"] or {}).get(k) for k in ("lost", "twice", "unknown"))
@@ -1001,7 +1007,7 @@ def check(args):
             counts = exactly_once()
             assert not (counts["lost"] or counts["twice"] or counts["unknown"]), counts
     with step("a copy of the running database works as a new Notify"):
-        copy()
+        copy_now()
     with step("only this machine can reach the trial"):
         before, now = load("before.json"), surroundings()
         ours = {address for address in now["listeners"] if address.rsplit(":", 1)[1] in ("18853", "18855", "18857")}

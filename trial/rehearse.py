@@ -103,10 +103,16 @@ def main():
         tool("probe")
         tool("copy")
         assert "paused" in trial.lines("results.jsonl")[-1] and trial.lines("copies.jsonl")[-1]["skipped"] == "paused"
+        try:
+            trial.copy_now()
+        except AssertionError as error:
+            assert "no copy was tested" in str(error)
+        else:
+            raise AssertionError("a skipped copy passed as a tested one")
         sudo("systemctl", "restart", "docker.service")
         assert trial.surroundings()["listeners"] == before["listeners"], "a restart of Docker ended the pause"
         during = json.loads(subprocess.run([sys.executable, "-I", "-B", str(trial.HOME / "trial.py"), "report"], check=True, capture_output=True, text=True, timeout=600).stdout)
-        assert during["paused_now"] and during["pauses"] == 1 and during["inbox"] is None and during["copies_skipped"] == 1 and not during["copies_failed"], during
+        assert during["paused_now"] and during["pauses"] == 1 and during["inbox"] is None and during["copies_skipped"] == 2 and not during["copies_failed"], during
         trial.private(trial.STATE / "options.json", json.dumps(options_now))
         trial.user_services("start", f"{trial.PREFIX}-probe.service", timeout=1800)
         last = trial.lines("results.jsonl")[-1]
