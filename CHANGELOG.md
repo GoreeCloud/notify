@@ -92,4 +92,4 @@ The server program tells the app where people sign in (`publicAddress`). The app
 On a full disk the sender crashed and could not report it. It now tries once to send such an alert without storing it. One incomplete file no longer holds back every other alert, and broken characters from a pipe are replaced. Refused and damaged alerts are removed after 30 days. Not installed anywhere.
 
 ## Clearer and louder alerts — 2026-12-24
-An alert about a failed service now names it in plain words and says why, instead of showing a technical name. In the Android app, critical alerts have a category of their own, slide over the screen and vibrate longer. A small watcher tells people when a server goes offline and when it is back.
+An alert about a failed service now names it in plain words and says why, instead of showing a technical name. In the Android app, critical alerts have a category of their own, slide over the screen and vibrate longer. A small watcher tells people when a server goes offline and when it is back. Correction the same day: the watcher no longer names a clock time, because it used the time zone of the server.

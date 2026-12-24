@@ -30,9 +30,9 @@ def look(path, now):
 
 
 def step(memory, found, now, name):
-    """What to remember and what to say. An outage counts from when it was first seen here."""
+    """What to remember and what to say. An outage counts from when it was first seen here.
+    No clock time in the words: this computer may keep another time than the person. The app shows when."""
     told, since, unknown = memory.get("told", "online"), memory.get("since"), memory.get("unknown_since")
-    clock = time.strftime("%-I:%M %p on %b %-d", time.localtime(now))
     if found == "unknown":
         if unknown is None:
             return {**memory, "unknown_since": now}, None
@@ -41,7 +41,7 @@ def step(memory, found, now, name):
         return {**memory, "unknown_told": True}, ("warning", f"Can't tell whether {name} is online", "The check that watches it has stopped working. You won't hear about an outage until it's repaired.")
     kept = {"told": told, "since": since}
     if found == "offline" and told != "offline":
-        return {"told": "offline", "since": now}, ("critical", f"{name} is offline", f"Noticed at {clock}. Nothing on it can be reached, and it can't report its own problems. Check its power and network.")
+        return {"told": "offline", "since": now}, ("critical", f"{name} is offline", "Nothing on it can be reached, and it can't report its own problems. Check its power and network.")
     if found == "online" and told == "offline":
         minutes = max(1, round((now - (since or now)) / 60))
         long = f"{minutes} minutes" if minutes < 120 else f"{round(minutes / 60)} hours"
