@@ -13,8 +13,10 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import ssl
 import stat
+import subprocess
 import sys
 import time
 import urllib.error
@@ -23,9 +25,10 @@ import urllib.request
 
 SENT, FAILED, USAGE, WAITING = 0, 1, 2, 75  # 75 is the usual code for "try again later".
 TOPIC = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}(/[a-z0-9][a-z0-9_-]{0,63}){0,7}")
+UNIT = re.compile(r"[A-Za-z0-9:_.\\@-]{1,240}\.(service|timer|mount|path|socket)")
 LEVELS = ("info", "warning", "critical")
 SCOPE = "notify.events.publish"
-NEEDED, OPTIONAL = {"notify", "issuer", "clientId", "secretFile"}, {"rootCertificate", "waitingFolder"}
+NEEDED, OPTIONAL = {"notify", "issuer", "clientId", "secretFile"}, {"rootCertificate", "waitingFolder", "jobs"}
 MOST_WAITING, KEEP_HOURS, LONGEST_BODY = 500, 72, 3500
 MOST_ASIDE, ASIDE_DAYS = 100, 30  # Refused and damaged alerts still hold their text.
 
@@ -82,6 +85,9 @@ class Settings:
             raise Problem(f"the settings cannot be read: {path}") from None
         except ValueError:
             raise Problem(f"the settings are not valid JSON: {path}") from None
+        self.jobs = values.pop("jobs", {}) if isinstance(values, dict) else {}
+        if not isinstance(self.jobs, dict) or not all(UNIT.fullmatch(unit) and isinstance(name, str) and name.strip() for unit, name in self.jobs.items()):
+            raise Problem("'jobs' names a service and what people call it, such as {\"backup.service\": \"Nightly backup\"}")
         if not isinstance(values, dict) or not NEEDED <= set(values) <= NEEDED | OPTIONAL or not all(isinstance(v, str) and v for v in values.values()):
             raise Problem(f"the settings need exactly {', '.join(sorted(NEEDED))}, and may have {', '.join(sorted(OPTIONAL))}")
         self.notify, path = origin(values["notify"], "notify")
@@ -333,6 +339,24 @@ def send(args, settings, waiting, said):
     return SENT
 
 
+def failed(args, settings, waiting, said):
+    """Tell people in plain words that one of this account's services failed. Systemd knows why."""
+    if not UNIT.fullmatch(args.unit):
+        raise Problem("that is not the name of a service")
+    facts = {}
+    try:
+        shown = subprocess.run(["systemctl", "--user", "show", args.unit, "--property=Description,Result,ExecMainStatus"], capture_output=True, text=True, errors="replace", timeout=20).stdout
+        facts = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
+    except (OSError, subprocess.SubprocessError):
+        pass  # An alert without the reason is better than none.
+    name = settings.jobs.get(args.unit) or facts.get("Description") or args.unit
+    reasons = {"exit-code": f"It ended with error {facts.get('ExecMainStatus')}.", "timeout": "It took too long and was stopped.", "oom-kill": "The computer ran out of memory.",
+               "signal": "It was stopped from outside.", "core-dump": "The program crashed.", "watchdog": "It stopped responding.", "start-limit-hit": "It failed too often in a short time."}
+    args.title = clean(name, 150) + " failed"
+    args.body = f"{reasons.get(facts.get('Result'), 'The reason is not known.')}\n\nService: {args.unit}\nComputer: {socket.gethostname()}"
+    return send(args, settings, waiting, said)
+
+
 def send_waiting(args, settings, waiting, said):
     with waiting.alone():
         left, refused = deliver(settings, waiting, said)
@@ -375,6 +399,11 @@ def main():
     one.add_argument("--body", default="", help="more text, or - to read it from standard input")
     one.add_argument("--level", choices=LEVELS, default="info")
     one.add_argument("--repeat-after", type=minutes, metavar="MINUTES", help="skip it if the same topic, title and level were sent in the last MINUTES")
+    two = commands.add_parser("failed", help="tell people that a service of this account failed")
+    two.add_argument("unit", help="for example backup.service")
+    two.add_argument("--topic", default="servers/failures")
+    two.add_argument("--level", choices=LEVELS, default="warning")
+    two.add_argument("--repeat-after", type=minutes, default=60, metavar="MINUTES", help="skip it if the same service failed in the last MINUTES (60)")
     commands.add_parser("send-waiting", help="send what could not be sent before")
     commands.add_parser("check", help="test the settings and the sign-in without sending anything")
     commands.add_parser("status", help="count what is waiting. Shows no alert text")
@@ -385,7 +414,7 @@ def main():
     os.umask(0o077)
     try:
         settings = Settings(args.settings)
-        return {"send": send, "send-waiting": send_waiting, "check": check, "status": status}[args.command](args, settings, Waiting(settings.folder), said)
+        return {"send": send, "failed": failed, "send-waiting": send_waiting, "check": check, "status": status}[args.command](args, settings, Waiting(settings.folder), said)
     except TryLater as error:
         said(f"{error}.")
         return WAITING if args.command != "check" else FAILED

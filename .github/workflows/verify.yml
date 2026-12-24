@@ -66,6 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B tests/sender/run.py
+          python3 -B tests/sender/watch.py
           systemd-analyze verify clients/sender/systemd/*
       - name: Server image with a real database and a throwaway Identity engine
         run: python3 -B tests/server/run.py

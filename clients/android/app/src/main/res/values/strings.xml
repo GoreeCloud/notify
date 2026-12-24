@@ -7,6 +7,7 @@
 
     <string name="channel_connection">Connection</string>
     <string name="channel_problems">Problems with receiving</string>
+    <string name="channel_critical">%1$s (critical)</string>
     <string name="connection_on">Receiving alerts</string>
     <string name="connection_waiting">Waiting for your server</string>
     <string name="stopped_title">Alerts have stopped</string>

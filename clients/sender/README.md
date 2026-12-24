@@ -55,14 +55,29 @@ Each alert also says when it happened, because it can arrive late. Text longer t
 The files in `systemd/` are for user services, with the program installed as `~/.local/bin/gc-notify`:
 
 - `goreecloud-notify-failure@.service` tells you that a service failed, at most once an hour for each service. Add `OnFailure=goreecloud-notify-failure@%n.service` to the `[Unit]` part of that service.
+  - The alert says what failed and why: "Nightly backup failed. It ended with error 1." The name comes from `jobs` in the settings, or else from the service's own description:
+
+    ```json
+    "jobs": {"attic-backup.service": "Nightly backup"}
+    ```
+  - `gc-notify failed SERVICE` sends the same alert by hand.
 - `goreecloud-notify-waiting.timer` sends what is waiting every five minutes.
+
+## When a computer goes offline
+
+A server cannot report that it is off or without a network. Another one has to. `gc_notify_watch.py` runs there every minute, next to a monitor that already checks the first one and writes a state file such as `{"latched": "offline", "last_sample": 1798117145}`.
+
+```sh
+gc_notify_watch.py --state MONITOR/state.json --name "Attic server" --memory ~/.local/state/goreecloud-notify-watch/attic.json
+```
+
+It sends a critical alert when the computer goes offline, and another one when it is back. If the monitor has been silent for 15 minutes, it says that once too. It never takes an old or broken state file for an outage. The sender needs the topic `servers/offline`, or name another one with `--topic`.
 
 ## Limits
 
-- It cannot report that its own server is off or without a network. Something else has to watch for that.
+- If the computer that runs Notify is off, nobody gets an alert. The app then shows "Waiting for your server".
 - After a refusal for a missing permission it keeps trying until the alert is 72 hours old.
-- The service files were checked for mistakes, but not yet run by a real failing service.
 
 ## Verification
 
-`python3 tests/sender/run.py` runs 63 checks against made-up servers, with lost answers, outages, a full disk, sudden ends, eight senders at once and wrong settings. `tests/server/run.py` runs the sender against the real Notify server and a real Identity engine, also while Notify is stopped.
+`python3 tests/sender/run.py` runs 71 checks against made-up servers, with lost answers, outages, a full disk, sudden ends, eight senders at once, failed services and wrong settings. `python3 tests/sender/watch.py` runs 14 checks on the watcher. `tests/server/run.py` runs the sender against the real Notify server and a real Identity engine, also while Notify is stopped.
