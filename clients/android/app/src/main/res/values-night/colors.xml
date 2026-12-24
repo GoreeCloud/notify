@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "negative" in GoreeCloud UI, dark. -->
+    <color name="critical">#FFB4AB</color>
+</resources>

@@ -280,7 +280,12 @@ class EndToEndTest {
         network("enable")
         state(ReceiverState.Connected, 90)
         val back = publish("Back online", "After losing the network", "critical")
-        waitFor("notification after reconnecting") { notice(back) }
+        val urgent = waitFor("notification after reconnecting") { notice(back) }.notification
+        val loud = manager.getNotificationChannel(urgent.channelId)
+        assertEquals("Stream Fixture: Alerts, front door (critical)", loud.name)
+        assertEquals("a critical alert slides over the screen", NotificationManager.IMPORTANCE_HIGH, loud.importance)
+        assertTrue("and vibrates longer", loud.shouldVibrate() && loud.vibrationPattern!!.sum() > 2000)
+        assertEquals("others keep the ordinary category", NotificationManager.IMPORTANCE_DEFAULT, manager.getNotificationChannel(shown.channelId).importance)
 
         // Published while receiving is off, delivered afterwards.
         launch()

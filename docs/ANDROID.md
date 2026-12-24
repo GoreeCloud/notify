@@ -70,7 +70,7 @@ The payload can be any JSON object. The app understands these fields:
 | --- | --- |
 | `title` | One short line |
 | `body` | The message. `message` also works |
-| `level` | `info`, `warning` or `critical`. It changes the icon and color, not the sound |
+| `level` | `info`, `warning` or `critical`. It changes the icon and color. A `critical` alert also slides over the screen and vibrates longer, in a category of its own that people can change or silence |
 
 Other fields are listed under Details when the alert is open. Without a title, the notification shows the source's name.
 

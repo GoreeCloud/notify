@@ -111,7 +111,7 @@ def almost_full_disk():
 def tool(*args, settings=good, feed=None, before=None):
     (work / "settings.json").write_text(json.dumps(settings) if not isinstance(settings, str) else settings)
     done = subprocess.run([sys.executable, "-I", "-B", str(TOOL), "--settings", str(work / "settings.json"), *args], capture_output=True, input=feed, timeout=60, preexec_fn=before,
-                          env={"HOME": str(work), "PATH": os.environ["PATH"], "LANG": "C.UTF-8", "HTTPS_PROXY": "http://127.0.0.1:9"})
+                          env={"HOME": str(work), "PATH": f"{work}/bin:" + os.environ["PATH"], "LANG": "C.UTF-8", "HTTPS_PROXY": "http://127.0.0.1:9"})
     done.stdout, done.stderr = done.stdout.decode(), done.stderr.decode()
     shown.append(done.stdout + done.stderr)
     assert "Traceback" not in done.stderr, done.stderr
@@ -129,6 +129,13 @@ def waiting(kind="alert"):
 def reset(*plan):
     Server.plan, Server.asked, Server.accepted, Server.tokens, Server.signs = list(plan), [], {}, 0, []
 
+
+# A made-up systemctl, for `failed`.
+(work / "bin").mkdir()
+(work / "bin/systemctl").write_text(f"""#!/bin/sh
+[ "$1 $2" = "--user show" ] && cat "{work}/facts" 2>/dev/null
+""")
+(work / "bin/systemctl").chmod(0o700)
 
 # The ordinary way.
 check(tool("check").returncode == 0 and not Server.asked, "check signs in and sends nothing")
@@ -291,7 +298,7 @@ check(done.returncode == 75 and "closed to everyone else" in done.stderr, "a sec
 tool("send-waiting")
 reset()
 for change, label in (({"notify": notify.replace("https", "http")}, "address without encryption"), ({"notify": notify + "/x"}, "path in the address"), ({"issuer": "https://me:word@localhost/realms/home"}, "password in an address"),
-                      ({"extra": "x"}, "unknown setting"), ({"clientId": ""}, "empty setting"), ({"secretFile": "word"}, "relative path"), ({"rootCertificate": str(work / "word")}, "file that is no certificate")):
+                      ({"extra": "x"}, "unknown setting"), ({"jobs": {"backup": "x"}}, "a job that is no service"), ({"jobs": {"backup.service": ""}}, "a job without a name"), ({"jobs": "x"}, "jobs that are no list"), ({"clientId": ""}, "empty setting"), ({"secretFile": "word"}, "relative path"), ({"rootCertificate": str(work / "word")}, "file that is no certificate")):
     check(send(settings={**good, **change}).returncode == 2, "refused settings: " + label)
 check(send(settings="{").returncode == 2 and send(settings={k: v for k, v in good.items() if k != "issuer"}).returncode == 2, "refused settings: broken and incomplete")
 for topic in ("Servers/backup", "servers//backup", "/servers", "servers/", "a" * 65, "servers/backup\n", "/".join("a" * 9)):
@@ -301,6 +308,33 @@ check(oct(folder.stat().st_mode)[-3:] == "700" and all(oct(f.stat().st_mode)[-3:
 folder.chmod(0o755)
 check(send().returncode == 2 and not Server.asked, "a folder that others can read is not used")
 folder.chmod(0o700)
+
+# A service that failed.
+def fails(unit, facts, *more, settings=good):
+    (work / "facts").write_text(facts)
+    reset()
+    result = tool("failed", unit, *more, settings=settings)
+    return result, json.loads(Server.asked[0][1]) if Server.asked else None
+
+
+for path in folder.iterdir():
+    if path.suffix != ".refused" and path.suffix != ".damaged":
+        path.unlink()
+done, alert = fails("attic-copy@full.service", "Description=Copy of the attic\nResult=exit-code\nExecMainStatus=3\n")
+check(done.returncode == 0 and alert["topic"] == "servers/failures" and alert["payload"]["title"] == "Copy of the attic failed" and alert["payload"]["level"] == "warning"
+      and alert["payload"]["body"].startswith("It ended with error 3.\n\nService: attic-copy@full.service\nComputer: "), "a failed service is named by its description, with the reason")
+done, alert = fails("attic-copy@full.service", "Description=Copy of the attic\nResult=exit-code\nExecMainStatus=3\n")
+check(done.returncode == 0 and alert is None and "Skipped" in done.stderr, "and not again within the hour")
+named = {**good, "jobs": {"attic-copy@full.service": "Nightly copy"}}
+done, alert = fails("attic-copy@full.service", "Description=Copy of the attic\nResult=timeout\nExecMainStatus=0\n", "--level", "critical", settings=named)
+check(alert["payload"]["title"] == "Nightly copy failed" and alert["payload"]["level"] == "critical" and alert["payload"]["body"].startswith("It took too long"), "the name that people know wins")
+done, alert = fails("other.service", "broken line without a sign")
+check(done.returncode == 0 and alert["payload"]["title"] == "other.service failed" and alert["payload"]["body"].startswith("The reason is not known."), "without any facts the alert still goes out")
+for unit in ("other", "a b.service", "--help.service/x", "../x.service", ""):
+    done, alert = fails(unit, "")
+    assert done.returncode == 2 and alert is None, unit
+check(True, "names that are no service are refused")
+
 for number in range(500):
     (folder / f"{number:020d}-x.alert").write_text(json.dumps({"key": f"k{number}", "topic": "servers/flood", "payload": {"title": "flood", "level": "info"}, "stored": time.time()}))
 done = send("one too many")

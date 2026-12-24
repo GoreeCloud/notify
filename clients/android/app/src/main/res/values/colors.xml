@@ -2,4 +2,6 @@
 <resources>
     <!-- The phone screen in the official Notify icon in GoreeCloud/brand-assets. -->
     <color name="brand">#7A5BC7</color>
+    <!-- "negative" in GoreeCloud UI. -->
+    <color name="critical">#B3261E</color>
 </resources>

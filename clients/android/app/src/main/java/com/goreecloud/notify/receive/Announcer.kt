@@ -8,30 +8,39 @@ import android.content.Context
 import android.content.Intent
 import com.goreecloud.notify.MainActivity
 import com.goreecloud.notify.R
+import com.goreecloud.notify.data.AlertLevel
 import com.goreecloud.notify.data.AlertText
 import com.goreecloud.notify.data.readableTopic
 import com.goreecloud.notify.net.Alert
 
-/** Android notifications. Each source has its own category, so people can silence one in the phone's settings. */
+/**
+ * Android notifications. Each source has its own category, so people can silence one in the phone's settings.
+ * Its critical alerts have a second one, which slides over the screen, so that they stand out from the rest.
+ */
 class Announcer(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     fun announce(alert: Alert) {
         val source = alert.publisherName ?: context.getString(R.string.unnamed_source)
-        val channel = "source.${alert.publisherId}.${alert.topic}"
-        manager.createNotificationChannel(
-            NotificationChannel(channel, "$source: ${readableTopic(alert.topic)}", NotificationManager.IMPORTANCE_DEFAULT),
-        )
         val text = AlertText.of(alert)
+        val critical = text.level == AlertLevel.Critical
+        val name = "$source: ${readableTopic(alert.topic)}"
+        val channel = "${if (critical) "critical" else "source"}.${alert.publisherId}.${alert.topic}"
+        manager.createNotificationChannel(
+            if (critical) NotificationChannel(channel, context.getString(R.string.channel_critical, name), NotificationManager.IMPORTANCE_HIGH)
+                .apply { vibrationPattern = LONG }
+            else NotificationChannel(channel, name, NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val icon = if (critical) R.drawable.gc_keyline_rounded_stroke_octagon_alert else R.drawable.notify_status
         val title = text.title ?: source
         val body = text.body ?: readableTopic(alert.topic)
         // Shown on a locked screen when the person hides sensitive content.
-        val hidden = Notification.Builder(context, channel).setSmallIcon(R.drawable.notify_status)
+        val hidden = Notification.Builder(context, channel).setSmallIcon(icon)
             .setContentTitle(context.getString(R.string.hidden_alert)).build()
         manager.notify(
             alert.id.toString(), ALERT,
             Notification.Builder(context, channel)
-                .setSmallIcon(R.drawable.notify_status).setColor(context.getColor(R.color.brand))
+                .setSmallIcon(icon).setColor(context.getColor(if (critical) R.color.critical else R.color.brand))
                 .setContentTitle(title).setContentText(body).setSubText(source.takeIf { text.title != null })
                 .setStyle(Notification.BigTextStyle().bigText(body))
                 .setWhen(alert.created.toEpochMilli()).setShowWhen(true)
@@ -92,5 +101,8 @@ class Announcer(private val context: Context) {
         private const val ALERT = 3
         private const val CONNECTION = "connection"
         private const val PROBLEMS = "problems"
+
+        /** Wait, buzz, wait, buzz, wait, buzz: longer than the phone's usual pattern. */
+        private val LONG = longArrayOf(0, 600, 200, 600, 200, 600)
     }
 }
