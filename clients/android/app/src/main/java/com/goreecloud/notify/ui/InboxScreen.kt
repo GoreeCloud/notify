@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -251,7 +252,7 @@ private fun DayTitle(date: LocalDate, today: LocalDate) {
     }
     Text(
         name, Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 12.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 28.sp), fontWeight = FontWeight.Bold, color = colorResource(R.color.day),
     )
 }
 
@@ -275,12 +276,13 @@ private fun Moment(stored: StoredAlert, first: Boolean, last: Boolean, onClick: 
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).drawBehind {
             val x = if (layoutDirection == LayoutDirection.Ltr) center.toPx() else size.width - center.toPx()
-            drawLine(rail, Offset(x, if (first) (NODE / 2).toPx() else 0f), Offset(x, size.height - if (last) SPACE.toPx() else 0f), 2.dp.toPx())
+            // A day with one alert needs no line.
+            if (!first || !last) drawLine(rail, Offset(x, if (first) (NODE / 2).toPx() else 0f), Offset(x, size.height - if (last) SPACE.toPx() else 0f), 2.dp.toPx())
         }.padding(start = start, end = 24.dp, bottom = SPACE),
     ) {
         if (beside) {
             Box(Modifier.width(clockWidth).heightIn(min = NODE), contentAlignment = Alignment.CenterEnd) {
-                Text(clock, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(clock, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, letterSpacing = 0.sp, fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             Spacer(Modifier.width(gap))
         }
@@ -353,7 +355,10 @@ fun AlertScreen(app: NotifyApp, id: UUID, onSources: () -> Unit, onBack: () -> U
                 Column {
                     Text(text.body ?: stringResource(R.string.no_text), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 26.sp))
                     Text(stringResource(R.string.details), Modifier.padding(top = 28.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-                    val received = DateUtils.formatDateTime(context, alert.created.toEpochMilli(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+                    val zone = ZoneId.systemDefault()
+                    val received = if (alert.created.atZone(zone).toLocalDate() == LocalDate.now(zone)) {
+                        stringResource(R.string.today_at, DateFormat.getTimeFormat(context).format(Date.from(alert.created)))
+                    } else DateUtils.formatDateTime(context, alert.created.toEpochMilli(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
                     val facts = listOf(
                         stringResource(R.string.detail_received) to received, stringResource(R.string.detail_topic) to readableTopic(alert.topic),
                         stringResource(R.string.detail_source) to (alert.publisherName ?: stringResource(R.string.unnamed_source)),

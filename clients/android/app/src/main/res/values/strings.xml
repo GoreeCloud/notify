@@ -62,6 +62,7 @@
     <string name="inbox_empty">All quiet</string>
     <string name="inbox_empty_help">Nothing needs you right now. Alerts from the sources you turn on appear here.</string>
     <string name="today">Today</string>
+    <string name="today_at">Today, %1$s</string>
     <string name="yesterday">Yesterday</string>
     <string name="choose_sources">Choose sources</string>
     <string name="unread">Unread</string>
