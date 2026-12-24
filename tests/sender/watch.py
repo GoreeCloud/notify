@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,7 @@ def check(value, label):
 check(run("online") is None and run("online") is None, "a computer that is online causes no alert, also the first time")
 first = run("offline")
 check(first[:2] == ("critical", "Attic server is offline") and "power" in first[2], "an outage is a critical alert")
+check(not re.search(r"\d:\d\d|\b[AP]M\b", first[2]), "it names no clock time, which would be wrong in another time zone")
 check(run("offline") is None and run("offline", back=3600) is None, "it is told once, however long it lasts")
 check(run("online", back=2400) == ("info", "Attic server is back online", "It was offline for about 100 minutes."), "the end is told, with how long it took")
 check(run("online") is None, "and only once")

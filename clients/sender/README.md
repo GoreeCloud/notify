@@ -80,4 +80,4 @@ It sends a critical alert when the computer goes offline, and another one when i
 
 ## Verification
 
-`python3 tests/sender/run.py` runs 71 checks against made-up servers, with lost answers, outages, a full disk, sudden ends, eight senders at once, failed services and wrong settings. `python3 tests/sender/watch.py` runs 14 checks on the watcher. `tests/server/run.py` runs the sender against the real Notify server and a real Identity engine, also while Notify is stopped.
+`python3 tests/sender/run.py` runs 71 checks against made-up servers, with lost answers, outages, a full disk, sudden ends, eight senders at once, failed services and wrong settings. `python3 tests/sender/watch.py` runs 15 checks on the watcher. `tests/server/run.py` runs the sender against the real Notify server and a real Identity engine, also while Notify is stopped.
