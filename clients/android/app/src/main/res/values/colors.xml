@@ -4,6 +4,10 @@
     <color name="brand">#7A5BC7</color>
     <!-- "negative" in GoreeCloud UI. -->
     <color name="critical">#B3261E</color>
+    <!-- Quiet surfaces for ordinary text, from the approved drawing of the inbox. -->
+    <color name="critical_ground">#FBE4E1</color>
+    <color name="warning_ground">#FFEFD6</color>
+    <color name="info_ground">#E8E1F7</color>
     <!-- Behind the picture of an empty inbox. -->
     <color name="quiet_ground">#E8E1F7</color>
 </resources>

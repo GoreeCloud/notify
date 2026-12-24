@@ -252,6 +252,7 @@ class EndToEndTest {
             return alert.id
         }
         tab("Settings")
+        app.alerts.erase()
         example(0, LocalTime.of(13, 42), "VPS Ecosystem", "Home Server is offline", "Nothing on it can be reached. Check its power and network.", "critical")
         example(0, LocalTime.of(12, 39), "Home Server", "Automatic cleanup is on", "Both servers now check storage and memory every 10 minutes.")
         example(0, LocalTime.of(7, 12), "VPS Ecosystem", "Home Server is back online", "It was offline for about 6 minutes.", read = true)

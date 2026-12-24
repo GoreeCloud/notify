@@ -61,6 +61,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -143,7 +144,7 @@ private fun StateLine(state: ReceiverState, unread: Int) {
     val text = when (state) {
         ReceiverState.Off -> stringResource(R.string.receiver_off)
         ReceiverState.Connecting -> stringResource(R.string.receiver_connecting)
-        ReceiverState.Connected -> if (unread == 0) stringResource(R.string.receiver_connected) else stringResource(R.string.receiver_connected_unread, unread)
+        ReceiverState.Connected -> if (unread == 0) stringResource(R.string.receiver_connected) else pluralStringResource(R.plurals.receiver_connected_unread, unread, unread)
         ReceiverState.Waiting -> stringResource(R.string.receiver_waiting)
         ReceiverState.NotAllowed -> stringResource(R.string.receiver_not_allowed)
         ReceiverState.SignedOut -> stringResource(R.string.signed_out)
@@ -177,7 +178,7 @@ private fun Stopped(app: NotifyApp, state: ReceiverState, onLeave: (Boolean) -> 
         else -> R.string.receiver_too_many
     }
     Column(
-        Modifier.fillMaxWidth().padding(top = 16.dp).background(tint(GoreeCloudTheme.colors.warning)).padding(horizontal = 24.dp, vertical = 20.dp),
+        Modifier.fillMaxWidth().padding(top = 16.dp).background(look(AlertLevel.Warning).ground).padding(horizontal = 24.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -227,7 +228,8 @@ private fun Permissions() {
         asked++
         if (!granted) settings()
     }
-    Column {
+    if (allowed && unrestricted) return
+    Column(Modifier.padding(top = 12.dp)) {
         if (!allowed) Attention(stringResource(R.string.allow_notifications), stringResource(R.string.allow_notifications_action)) {
             if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else settings()
         }
@@ -326,7 +328,7 @@ fun AlertScreen(app: NotifyApp, id: UUID, onSources: () -> Unit, onBack: () -> U
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // The color reaches under the status bar. The words do not.
         Column(
-            Modifier.fillMaxWidth().background(tint(look.color)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).windowInsetsPadding(sides)
+            Modifier.fillMaxWidth().background(look.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).windowInsetsPadding(sides)
                 .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

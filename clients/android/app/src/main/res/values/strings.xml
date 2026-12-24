@@ -39,7 +39,10 @@
     <string name="receiver_off">Receiving is off</string>
     <string name="receiver_connecting">Connecting…</string>
     <string name="receiver_connected">Connected</string>
-    <string name="receiver_connected_unread">Connected, %1$d unread</string>
+    <plurals name="receiver_connected_unread">
+        <item quantity="one">Connected, %1$d unread</item>
+        <item quantity="other">Connected, %1$d unread</item>
+    </plurals>
     <string name="receiver_waiting">Can\'t reach your server. Trying again.</string>
     <string name="signed_out">Signed out</string>
     <string name="not_receiving">Not receiving alerts</string>
