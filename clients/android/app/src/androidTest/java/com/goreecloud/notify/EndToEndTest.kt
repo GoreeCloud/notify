@@ -15,6 +15,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import com.goreecloud.notify.net.Alert
 import com.goreecloud.notify.net.NotifyApi
 import com.goreecloud.notify.net.QuietHours
 import com.goreecloud.notify.receive.ReceiverState
@@ -25,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.LocalDate
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -236,10 +238,78 @@ class EndToEndTest {
         assertEquals("the server forgot the times", null, owner.quietHours())
     }
 
+    /** The approved drawing's own alerts, so that the real screens can be compared with it. */
+    private fun pictures() {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val sources = mapOf("Home Server" to UUID.randomUUID(), "VPS Ecosystem" to UUID.randomUUID())
+        var place = 9_000_000L
+        fun example(day: Long, time: LocalTime, source: String, title: String, body: String?, level: String = "info", read: Boolean = false): UUID {
+            val content = JSONObject().put("title", title).put("body", body).put("level", level)
+            val alert = Alert(UUID.randomUUID(), place--, "servers/offline", content, today.minusDays(day).atTime(time).atZone(zone).toInstant(), sources.getValue(source), source)
+            app.alerts.keep(alert)
+            if (read) app.alerts.markRead(alert.id)
+            return alert.id
+        }
+        tab("Settings")
+        app.alerts.erase()
+        example(0, LocalTime.of(13, 42), "VPS Ecosystem", "Home Server is offline", "Nothing on it can be reached. Check its power and network.", "critical")
+        example(0, LocalTime.of(12, 39), "Home Server", "Automatic cleanup is on", "Both servers now check storage and memory every 10 minutes.")
+        example(0, LocalTime.of(7, 12), "VPS Ecosystem", "Home Server is back online", "It was offline for about 6 minutes.", read = true)
+        example(0, LocalTime.of(4, 31), "Home Server", "Nightly backup failed", "It ended with error 1.", "warning")
+        example(1, LocalTime.of(21, 20), "Home Server", "Storage drive is connected again", "No action is needed.", read = true)
+        tab("Inbox")
+        see("Home Server is offline")
+        shot("timeline")
+        // The test's other alerts of today come in between.
+        for (turn in 1..8) {
+            if (device.hasObject(By.text("Yesterday"))) break
+            device.swipe(device.displayWidth / 2, device.displayHeight * 2 / 3, device.displayWidth / 2, device.displayHeight / 4, 40)
+            device.waitForIdle()
+        }
+        see("Yesterday")
+        shot("timeline-end")
+        tab("Settings")
+        tab("Inbox")
+        if (Build.VERSION.SDK_INT >= 30) {
+            shell("cmd uimode night yes")
+            Thread.sleep(3000)
+            see("Home Server is offline")
+            shot("timeline-dark")
+            see("Home Server is offline").click()
+            see("Settings for this source")
+            shot("alert-critical-dark")
+            device.pressBack()
+            shell("cmd uimode night no")
+            Thread.sleep(3000)
+        }
+        see("Home Server is offline").click()
+        see("Settings for this source").click()
+        see("Alerts, front door")
+        tab("Inbox")
+        see("Home Server is offline").click()
+        see("Received")
+        shot("alert-critical")
+        device.pressBack()
+        shell("settings put system font_scale 1.6")
+        try {
+            Thread.sleep(3000)
+            see("Home Server is offline")
+            shot("timeline-large-text")
+        } finally {
+            shell("settings put system font_scale 1.0")
+        }
+        Thread.sleep(2000)
+        see("Mark all read".let(By::desc), "mark all read").click()
+        waitFor("everything is read") { true.takeIf { app.alerts.newest().all { it.read } } }
+        see("Connected")
+        shot("timeline-read")
+    }
+
     @Test fun alertsReachThePhone() {
         cancelSignIn()
         signIn()
-        see("No alerts yet")
+        see("All quiet")
         val owner = app.api()!!
         val firstRefresh = app.session.grant!!.refreshToken
         shot("inbox-empty")
@@ -303,10 +373,11 @@ class EndToEndTest {
         // The inbox, the alert, and another device.
         tab("Inbox")
         see("Someone is at the door")
+        see("Today")
         shot("inbox")
         see("Back online").click()
         see("After losing the network")
-        see("camera")
+        see("Camera")
         shot("alert")
         waitFor("opening clears the notification") { true.takeIf { notice(back) == null } }
         device.pressBack()
@@ -331,6 +402,7 @@ class EndToEndTest {
             true.takeIf { Color.luminance(corner) < 0.1f }
         }
         shell("cmd uimode night no")
+        pictures()
 
         // The sign-in ends at Identity: receiving stops and says why. The same person continues where they were.
         waitFor("the sign-in was renewed by itself", 90) { true.takeIf { app.session.grant?.refreshToken != firstRefresh } }

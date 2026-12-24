@@ -22,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.goreecloud.notify.R
 import com.goreecloud.notify.net.Refusal
@@ -72,7 +73,7 @@ fun Glyph(@DrawableRes icon: Int, tint: Color = MaterialTheme.colorScheme.onSurf
 
 @Composable
 fun ScreenTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+    Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
 
 /** One thing to fix, in one line, with the action next to it. */
 @Composable
