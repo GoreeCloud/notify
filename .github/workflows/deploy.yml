@@ -1,0 +1,68 @@
+name: Rehearse the installation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - deploy/**
+      - src/**
+      - storage/postgres/**
+      - engines/**
+      - clients/sender/**
+      - .github/workflows/deploy.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    name: installation-rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      IDENTITY: 88e5a2aa4df2886c839390e695cdf64861e3e265
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/identity
+          ref: ${{ env.IDENTITY }}
+          path: .identity
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.9.0'
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build Identity's server and its two small programs
+        working-directory: .identity
+        env:
+          GOTOOLCHAIN: local
+          GOWORK: 'off'
+          GOFLAGS: '-mod=readonly'
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$IDENTITY"
+          mkdir "$RUNNER_TEMP/signed-client"
+          (cd integrations/oidc/accesstoken && go build -trimpath -o "$RUNNER_TEMP/signed-client/" ./cmd/...)
+          (cd deploy/entrance && go build -trimpath -o "$RUNNER_TEMP/identity-entrance" .)
+          cd engines/keycloak
+          ./mvnw -B -q -pl quarkus/deployment,quarkus/dist -am clean install -DskipTests
+      - name: Install, register, sign in, send, crash, restore and remove
+        env:
+          NOTIFY_IDENTITY_SOURCE: ${{ github.workspace }}/.identity
+          IDENTITY_CLIENT_KEY: ${{ runner.temp }}/signed-client/client-key
+          IDENTITY_ENTRANCE: ${{ runner.temp }}/identity-entrance
+        run: python3 -B deploy/rehearse.py
+      - name: Show why the rehearsal failed
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}} {{.Status}}'
+          for name in goreecloud-notify-server-1 goreecloud-notify-database-1 goreecloud-identity-identity-1 goreecloud-identity-entrance-1 notify-rehearsal-web; do echo "== $name"; docker logs --tail 30 "$name" 2>&1 || true; done

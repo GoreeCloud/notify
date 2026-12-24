@@ -30,8 +30,10 @@ public sealed class AccessTokenOptions
 {
     /// <summary>The exact issuer of one Identity Space. Never taken from a token.</summary>
     public required string Issuer { get; init; }
-    /// <summary>Secret of the receiving client notify-api, used only to ask Identity about tokens.</summary>
-    public required string ApiSecret { get; init; }
+    /// <summary>File with Notify's own key, used only to ask Identity about tokens. Preferred. Name this or ApiSecret, not both.</summary>
+    public string? ApiKeyPath { get; init; }
+    /// <summary>Shared secret of the receiving client notify-api, for an Identity where it is not registered with a key.</summary>
+    public string? ApiSecret { get; init; }
     /// <summary>Every client that may call, and whether people or a service use it.</summary>
     public required IReadOnlyDictionary<string, CallerType> Callers { get; init; }
     /// <summary>Optional PEM file. When set, only these certificates are trusted for the issuer.</summary>
@@ -65,7 +67,8 @@ public sealed class AccessTokenVerifier : IDisposable
 
     private readonly string issuer, audience;
     private readonly FrozenDictionary<string, CallerType> callers;
-    private readonly AuthenticationHeaderValue credential;
+    private readonly AuthenticationHeaderValue? credential;
+    private readonly ClientKey? key;
     private readonly HttpClient http;
     private readonly Uri keysAddress, introspectionAddress;
     private readonly TimeSpan keyCache, keyCooldown;
@@ -79,14 +82,15 @@ public sealed class AccessTokenVerifier : IDisposable
 
     private sealed record KeySet(FrozenDictionary<string, JsonWebKey> Keys, long FetchedAt);
 
-    private AccessTokenVerifier(AccessTokenOptions options, FrozenDictionary<string, CallerType> callers, HttpClient http, Uri keys, Uri introspection)
+    private AccessTokenVerifier(AccessTokenOptions options, FrozenDictionary<string, CallerType> callers, HttpClient http, Uri keys, Uri introspection, ClientKey? key)
     {
+        this.key = key;
         (issuer, audience, this.callers, this.http, keysAddress, introspectionAddress) = (options.Issuer, options.Audience, callers, http, keys, introspection);
         (keyCache, keyCooldown, clock) = (options.KeyCache, options.KeyCooldown, options.Clock);
         callerChecks = CallRate.PerKey<string>(_ => options.CallerChecks);
         checks = new(new ConcurrencyLimiterOptions { PermitLimit = options.MaxConcurrentChecks, QueueLimit = 0 });
         // RFC 6749: both parts are form-encoded before they are joined.
-        credential = new("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes(
+        if (options.ApiSecret is not null) credential = new("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes(
             Uri.EscapeDataString(audience) + ":" + Uri.EscapeDataString(options.ApiSecret))));
     }
 
@@ -96,22 +100,25 @@ public sealed class AccessTokenVerifier : IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         if (!ValidIssuer(options.Issuer)) throw Unusable("issuer");
-        if (!ValidText(options.ApiSecret, 1024)) throw Unusable("secret");
+        if (options.ApiKeyPath is null == options.ApiSecret is null) throw Unusable("a key or a secret is needed, not both");
+        if (options.ApiSecret is not null && !ValidText(options.ApiSecret, 1024)) throw Unusable("secret");
         if (options.Callers is not { Count: >= 1 and <= 256 } || options.Callers.Any(c => !ValidText(c.Key, 256) || !Enum.IsDefined(c.Value))) throw Unusable("callers");
         if (options.KeyCache <= TimeSpan.Zero || options.KeyCache > MaxKeyCache || options.KeyCooldown <= TimeSpan.Zero || options.KeyCooldown > MaxKeyCooldown) throw Unusable("key cache");
         if (options.CallerChecks is not { Valid: true } || options.MaxConcurrentChecks is < 1 or > 10_000) throw Unusable("limits");
         var callers = options.Callers.ToFrozenDictionary(StringComparer.Ordinal);
-        var http = new HttpClient(options.Handler ?? Transport(options.RootCertificatePath)) { Timeout = Timeout, MaxResponseContentBufferSize = MaxAnswerBytes };
+        var key = options.ApiKeyPath is null ? null : ClientKey.Load(options.ApiKeyPath);
+        HttpClient? http = null;
         try
         {
+            http = new HttpClient(options.Handler ?? Transport(options.RootCertificatePath)) { Timeout = Timeout, MaxResponseContentBufferSize = MaxAnswerBytes };
             using var metadata = await Fetch(http, new Uri(options.Issuer + "/.well-known/openid-configuration"), "metadata", cancellationToken).ConfigureAwait(false);
             if (Text(metadata.RootElement, "issuer") != options.Issuer) throw Down("metadata_issuer");
             Uri Endpoint(string name) => Text(metadata.RootElement, name) is { } value && value.StartsWith(options.Issuer + "/", StringComparison.Ordinal) &&
                 Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.AbsoluteUri.StartsWith(options.Issuer + "/", StringComparison.Ordinal) && uri.Fragment.Length == 0
                     ? uri : throw Down("metadata_endpoint");
-            return new AccessTokenVerifier(options, callers, http, Endpoint("jwks_uri"), Endpoint("introspection_endpoint"));
+            return new AccessTokenVerifier(options, callers, http, Endpoint("jwks_uri"), Endpoint("introspection_endpoint"), key);
         }
-        catch { http.Dispose(); throw; }
+        catch { http?.Dispose(); key?.Dispose(); throw; }
     }
 
     /// <summary>Accepts a live token for this service that names the required permission, or throws AccessTokenException.</summary>
@@ -123,10 +130,10 @@ public sealed class AccessTokenVerifier : IDisposable
         if (!budget.IsAcquired) throw new AccessTokenException(AccessFailure.RateLimited, "caller_rate");
         using var slot = checks.AttemptAcquire();
         if (!slot.IsAcquired) throw Down("busy");
-        using var request = new HttpRequestMessage(HttpMethod.Post, introspectionAddress)
-        {
-            Content = new FormUrlEncodedContent([new("token", token), new("token_type_hint", "access_token")])
-        };
+        var form = new List<KeyValuePair<string, string?>> { new("token", token), new("token_type_hint", "access_token") };
+        // A new proof for each question, because Identity takes each one only once.
+        if (key is not null) form.AddRange([new("client_assertion_type", ClientKey.AssertionType), new("client_assertion", key.Proof(audience, issuer, clock.GetUtcNow()))]);
+        using var request = new HttpRequestMessage(HttpMethod.Post, introspectionAddress) { Content = new FormUrlEncodedContent(form) };
         request.Headers.Authorization = credential;
         using var answer = await Fetch(http, request, "introspection", cancellationToken).ConfigureAwait(false);
         var live = answer.RootElement;
@@ -304,5 +311,5 @@ public sealed class AccessTokenVerifier : IDisposable
     private static long? Number(JsonElement parent, string name) => parent.TryGetProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) && number is > 0 and < 253402300799 ? number : null;
 
-    public void Dispose() { http.Dispose(); callerChecks.Dispose(); checks.Dispose(); }
+    public void Dispose() { http.Dispose(); callerChecks.Dispose(); checks.Dispose(); key?.Dispose(); }
 }

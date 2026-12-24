@@ -22,7 +22,7 @@ One JSON file. Unknown and repeated settings are refused. Nothing is read from e
   "listen": { "address": "0.0.0.0", "port": 8443, "certificate": "/etc/notify/tls.crt", "key": "/etc/notify/tls.key" },
   "identity": {
     "issuer": "https://identity.example.invalid/realms/family",
-    "secretFile": "/etc/notify/identity-secret",
+    "keyFile": "/etc/notify/identity.key",
     "callers": { "notify-app": "person", "front-door": "service" }
   },
   "database": {
@@ -40,7 +40,7 @@ One JSON file. Unknown and repeated settings are refused. Nothing is read from e
 ```
 
 - `publicAddress` is the address that people type into the app. With it, the server tells apps where people sign in ([SIGN-IN.md](SIGN-IN.md)). Without it, the Android app cannot sign in.
-- **Secrets stay out of this file.** `secretFile` holds the `notify-api` secret. `passwordDirectory` holds one file for each database login, named after the login. Let only the server read them.
+- **Secrets stay out of this file.** `keyFile` is Notify's own key at Identity: one P-256 key as Identity's `client-key` command makes it, readable only by the server's account. Identity knows only its public half. An Identity that has no key for `notify-api` needs `secretFile` with the shared secret instead. Name one of the two. `passwordDirectory` holds one file for each database login, named after the login. Let only the server read them.
 - `rootCertificate` under `identity` is optional. When set, only that authority is trusted for Identity.
 - Each grant, the worker and housekeeping need their own database login. [ACCESS.md](ACCESS.md) describes the database side, which has the last word.
 - The server only speaks HTTPS, with TLS 1.2 or 1.3.
@@ -49,7 +49,7 @@ One JSON file. Unknown and repeated settings are refused. Nothing is read from e
 
 Edit the files, then send `SIGHUP` (`docker kill --signal HUP NAME`). Grants, database passwords and the certificate change without a restart. Everyone who did not change notices nothing. To remove access, revoke it in the database first.
 
-If anything is wrong with the new files, the log says what, and nothing changes. All other settings need a restart. So does a new `notify-api` secret.
+If anything is wrong with the new files, the log says what, and nothing changes. All other settings need a restart. So does a new key or secret for Identity.
 
 ## Starting, stopping and problems
 
@@ -78,6 +78,8 @@ Off unless `maintenance` is set. It runs at the start and then every `everyHours
 
 ## Container
 
+[deploy/](../deploy/README.md) installs all of this on one server. By hand:
+
 ```
 docker build -f src/Notify.Server/Containerfile -t LOCAL_NAME .
 docker run --read-only --cap-drop ALL --security-opt no-new-privileges -v /path/to/settings:/etc/notify:ro LOCAL_NAME
@@ -87,8 +89,8 @@ Both base images are pinned by digest. The image has no shell or package manager
 
 ## Still needed before real use
 
-- An approved Identity with registered clients, and the founder's approval of the deployment.
-- A reviewed place for the database, with scheduled copies. [BACKUP.md](BACKUP.md) has the tested method.
+- The founder's approval of the deployment and of the app's registration at Identity.
+- Scheduled copies in an encrypted place. [BACKUP.md](BACKUP.md) has the tested method.
 - Load tests on the real computer, monitoring of `/health/ready`, and a decision on GoreeCloud Containers as the engine.
 
 ## Tests

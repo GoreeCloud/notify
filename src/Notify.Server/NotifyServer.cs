@@ -232,7 +232,8 @@ internal sealed class NotifyServer
 
     private Task<AccessTokenVerifier> VerifierAsync(CancellationToken ct) => AccessTokenVerifier.ConnectAsync(new()
     {
-        Issuer = config.Identity.Issuer, ApiSecret = ServerConfig.Secret(config.Identity.SecretFile, "The Identity secret file"),
+        Issuer = config.Identity.Issuer, ApiKeyPath = config.Identity.KeyFile,
+        ApiSecret = config.Identity.SecretFile is { } secret ? ServerConfig.Secret(secret, "The Identity secret file") : null,
         Callers = config.Identity.Callers, RootCertificatePath = config.Identity.RootCertificate
     }, ct);
 

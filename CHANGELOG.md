@@ -85,5 +85,8 @@ A person can set one daily period in which alerts wait, and choose sources that 
 ## Development increment — sign-in address and quiet hours for the Android app
 The server program tells the app where people sign in (`publicAddress`). The app sets quiet hours and chooses the sources that may still come through. The app has its new official icon, an alert that pops out of a phone, with a simpler version for the status bar. The sign-in tests now leave the browser the way a person does, and the release check finds the network settings under their shortened name. No publication, no approved registration, no physical phone test.
 
+## Installation for one server — 2026-12-23
+`deploy/` installs Notify next to GoreeCloud Identity: two locked containers without a published port, its own certificate authority, registration at Identity, commands for people and senders, backup, restore and removal. Notify proves who it is at Identity with its own P-256 key; a shared secret still works for an Identity without one. The rehearsal runs on a disposable machine with the real Identity installation, web server and sender, and covers the way of an alert from a server to a signed-in app, a repaired registration, a database crash, a restore into a new installation and removed access. Not a release.
+
 ## Development increment — the sender copes with a full disk and tidies up
 On a full disk the sender crashed and could not report it. It now tries once to send such an alert without storing it. One incomplete file no longer holds back every other alert, and broken characters from a pipe are replaced. Refused and damaged alerts are removed after 30 days. Not installed anywhere.
