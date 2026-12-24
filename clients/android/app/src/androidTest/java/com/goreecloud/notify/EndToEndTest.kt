@@ -260,8 +260,17 @@ class EndToEndTest {
         example(1, LocalTime.of(21, 20), "Home Server", "Storage drive is connected again", "No action is needed.", read = true)
         tab("Inbox")
         see("Home Server is offline")
-        see("Yesterday")
         shot("timeline")
+        // The test's other alerts of today come in between.
+        for (turn in 1..8) {
+            if (device.hasObject(By.text("Yesterday"))) break
+            device.swipe(device.displayWidth / 2, device.displayHeight * 2 / 3, device.displayWidth / 2, device.displayHeight / 4, 40)
+            device.waitForIdle()
+        }
+        see("Yesterday")
+        shot("timeline-end")
+        tab("Settings")
+        tab("Inbox")
         if (Build.VERSION.SDK_INT >= 30) {
             shell("cmd uimode night yes")
             Thread.sleep(3000)
