@@ -39,8 +39,12 @@
     <string name="receiver_off">Receiving is off</string>
     <string name="receiver_connecting">Connecting…</string>
     <string name="receiver_connected">Connected</string>
+    <string name="receiver_connected_unread">Connected, %1$d unread</string>
     <string name="receiver_waiting">Can\'t reach your server. Trying again.</string>
-    <string name="receiver_signed_out">Signed out. Sign in again to receive alerts.</string>
+    <string name="signed_out">Signed out</string>
+    <string name="not_receiving">Not receiving alerts</string>
+    <string name="stopped_heading">New alerts can\'t reach you</string>
+    <string name="receiver_signed_out">Your sign-in has ended. Your alerts are safe on your server and appear here once you sign in again.</string>
     <string name="receiver_removed">This phone was removed from your devices.</string>
     <string name="receiver_too_many">You already have eight devices. Remove one to receive alerts here.</string>
     <string name="receiver_not_allowed">Your account can\'t receive alerts on devices. Ask whoever runs your server.</string>
@@ -52,16 +56,23 @@
     <string name="allow_background_action">Allow</string>
 
     <string name="mark_all_read">Mark all read</string>
-    <string name="inbox_empty">No alerts yet</string>
-    <string name="inbox_empty_help">Turn on a source to start receiving alerts.</string>
+    <string name="inbox_empty">All quiet</string>
+    <string name="inbox_empty_help">Nothing needs you right now. Alerts from the sources you turn on appear here.</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
     <string name="choose_sources">Choose sources</string>
     <string name="unread">Unread</string>
     <string name="level_warning">Warning</string>
     <string name="level_critical">Critical</string>
+    <string name="level_unread">%1$s, unread</string>
     <string name="source_and_time">%1$s, %2$s</string>
     <string name="just_now">just now</string>
     <string name="no_text">This alert has no text.</string>
     <string name="details">Details</string>
+    <string name="detail_received">Received</string>
+    <string name="detail_topic">Topic</string>
+    <string name="detail_source">Source</string>
+    <string name="source_settings">Settings for this source</string>
 
     <string name="sources_help">Alerts sent from now on arrive on all your devices. Older ones stay in your inbox.</string>
     <string name="sources_empty">No sources yet</string>

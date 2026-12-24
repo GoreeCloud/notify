@@ -41,7 +41,7 @@ fun NotifyRoot(app: NotifyApp, opened: UUID?, onOpen: (UUID?) -> Unit) {
             return@Surface
         }
         if (opened != null) {
-            Box(Modifier.safeDrawingPadding()) { AlertScreen(app, opened) { onOpen(null) } }
+            AlertScreen(app, opened, onSources = { onOpen(null); page = "sources" }) { onOpen(null) }
             return@Surface
         }
         val leave: (Boolean) -> Unit = { told ->

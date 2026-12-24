@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The approved Notify icon's phone and alert, in GoreeCloud/brand-assets, with a check mark: nothing needs attention. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="176dp" android:height="176dp" android:viewportWidth="176" android:viewportHeight="176">
+    <path android:fillColor="@color/quiet_ground" android:pathData="M8,88A80,80 0 1 1 168,88A80,80 0 1 1 8,88Z" />
+    <path android:fillColor="#2A1A4A" android:pathData="M69,26H107A17,17 0 0 1 124,43V137A17,17 0 0 1 107,154H69A17,17 0 0 1 52,137V43A17,17 0 0 1 69,26Z" />
+    <path android:fillColor="#7A5BC7" android:pathData="M70,33H106A11,11 0 0 1 117,44V136A11,11 0 0 1 106,147H70A11,11 0 0 1 59,136V44A11,11 0 0 1 70,33Z" />
+    <path android:fillColor="#2A1A4A" android:pathData="M81.5,38H94.5A3.5,3.5 0 0 1 98,41.5V41.5A3.5,3.5 0 0 1 94.5,45H81.5A3.5,3.5 0 0 1 78,41.5V41.5A3.5,3.5 0 0 1 81.5,38Z" />
+    <path android:fillColor="#2A1A4A" android:pathData="M50.0,69.5H126.0A16.5,16.5 0 0 1 142.5,86.0V98.0A16.5,16.5 0 0 1 126.0,114.5H50.0A16.5,16.5 0 0 1 33.5,98.0V86.0A16.5,16.5 0 0 1 50.0,69.5Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M50.0,74.5H126.0A11.5,11.5 0 0 1 137.5,86.0V98.0A11.5,11.5 0 0 1 126.0,109.5H50.0A11.5,11.5 0 0 1 38.5,98.0V86.0A11.5,11.5 0 0 1 50.0,74.5Z" />
+    <path android:fillColor="#166B4B" android:pathData="M48,92A9,9 0 1 1 66,92A9,9 0 1 1 48,92Z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M52.500,92L55.700,95.200L61.700,89" />
+    <path android:fillColor="#2A1A4A" android:pathData="M77.75,82H120.25A3.75,3.75 0 0 1 124,85.75V85.75A3.75,3.75 0 0 1 120.25,89.5H77.75A3.75,3.75 0 0 1 74,85.75V85.75A3.75,3.75 0 0 1 77.75,82Z" />
+    <path android:fillColor="#B9A9DD" android:pathData="M77.5,95H102.5A3.5,3.5 0 0 1 106,98.5V98.5A3.5,3.5 0 0 1 102.5,102H77.5A3.5,3.5 0 0 1 74,98.5V98.5A3.5,3.5 0 0 1 77.5,95Z" />
+</vector>

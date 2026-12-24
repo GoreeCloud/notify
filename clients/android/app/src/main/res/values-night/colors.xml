@@ -2,4 +2,5 @@
 <resources>
     <!-- "negative" in GoreeCloud UI, dark. -->
     <color name="critical">#FFB4AB</color>
+    <color name="quiet_ground">#332A4D</color>
 </resources>

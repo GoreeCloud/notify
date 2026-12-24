@@ -93,3 +93,6 @@ On a full disk the sender crashed and could not report it. It now tries once to 
 
 ## Clearer and louder alerts — 2026-12-24
 An alert about a failed service now names it in plain words and says why, instead of showing a technical name. In the Android app, critical alerts have a category of their own, slide over the screen and vibrate longer. A small watcher tells people when a server goes offline and when it is back. Correction the same day: the watcher no longer names a clock time, because it used the time zone of the server.
+
+## The inbox as a timeline — 2026-12-24
+The Android inbox shows each day as a line with the time on the left. Critical alerts and warnings stand out with their own color and icon, and read ones turn pale. The status line counts what is unread. An empty inbox, an ended sign-in and an open alert have finished screens of their own. With very large text the time moves next to the source. Built from drawings that the founder approved.
