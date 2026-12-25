@@ -39,6 +39,7 @@ pull() {
 trap pull EXIT
 t=com.goreecloud.notify.EndToEndTest
 run storage -e class com.goreecloud.notify.StorageTest
+run gallery -e class com.goreecloud.notify.WidgetGalleryTest
 run alerts -e class "$t#alertsReachThePhone"
 run prepare -e restart 1 -e class "$t#prepareRestart"
 # The test runner force-stops the app. Open it once, as a person would, then restart the phone.

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_ground_paper" android:clipToOutline="true" tools:targetApi="31">
+    <ImageView android:id="@+id/sky" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="54sp"
+        android:textSize="22sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="22sp" android:autoSizeStepGranularity="1sp" android:textColor="@color/widget_night_ink" android:textStyle="bold" android:letterSpacing="-0.015"
+        android:maxLines="2" android:ellipsize="end" android:layout_marginStart="16dp" android:layout_marginTop="12dp" android:layout_marginEnd="60dp" />
+    <TextView android:id="@+id/low" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_marginStart="16dp" android:layout_marginEnd="64dp" android:layout_marginBottom="18dp" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/widget_night_ink" android:maxLines="1" android:ellipsize="end" />
+    <ImageButton android:id="@+id/quiet_switch" android:layout_width="56dp" android:layout_height="48dp" android:background="@null" android:src="@drawable/widget_switch_on" android:contentDescription="@string/widget_quiet_turn_off" android:layout_gravity="bottom|end" android:layout_marginEnd="8dp" android:layout_marginBottom="4dp" />
+</FrameLayout>

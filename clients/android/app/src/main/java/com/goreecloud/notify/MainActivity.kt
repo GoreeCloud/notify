@@ -1,5 +1,7 @@
 package com.goreecloud.notify
 
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -56,5 +58,13 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ALERT = "alert"
         const val SIGNED_IN = "signed-in"
+
+        /** Opens the app, at this alert if there is one. */
+        fun opening(context: Context, alertId: String?): PendingIntent = PendingIntent.getActivity(
+            context, alertId.hashCode(),
+            Intent(context, MainActivity::class.java).setAction("open:${alertId.orEmpty()}")
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(ALERT, alertId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 }

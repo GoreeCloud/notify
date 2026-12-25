@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_ground_slim" android:clipToOutline="true" tools:targetApi="31">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingStart="18dp" android:paddingEnd="18dp" android:baselineAligned="false">
+        <ImageView android:id="@+id/dot" android:layout_width="42dp" android:layout_height="42dp" android:contentDescription="@null" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="8dp" android:orientation="vertical">
+            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="19sp" android:textColor="@color/widget_slim_ink" android:textStyle="bold"
+                android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="14sp" android:textColor="@color/widget_slim_ink"
+                android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <Button android:id="@+id/action" android:layout_width="wrap_content" android:layout_height="48dp" android:minWidth="48dp" android:paddingStart="20dp" android:paddingEnd="20dp"
+            android:background="@drawable/widget_button" android:textAllCaps="false" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/widget_signed_out"
+            android:stateListAnimator="@null" android:maxLines="1" android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

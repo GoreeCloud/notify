@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lies on widget_phone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="128dp" android:height="200dp" android:viewportWidth="128" android:viewportHeight="200">
+    <path android:fillColor="#5B5866" android:pathData="M21.5,67A11.5,11.5 0 1 1 44.5,67A11.5,11.5 0 1 1 21.5,67Z" />
+    <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="25.8" android:translateY="59.8">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6,12h0.01M12,12h0.01M18,12h0.01" />
+    </group>
+</vector>

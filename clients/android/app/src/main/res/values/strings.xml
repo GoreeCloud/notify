@@ -126,4 +126,94 @@
     <string name="error_too_many">You already have eight devices. Remove one first.</string>
     <string name="error_invalid">The server didn\'t accept this. Try a different name.</string>
     <string name="error_unexpected">The server gave an answer Notify doesn\'t understand. Check the address.</string>
+
+    <string name="widget_latest">Latest alerts</string>
+    <string name="widget_latest_help">Your day on a timeline</string>
+    <string name="widget_glance">At a glance</string>
+    <string name="widget_glance_help">Whether anything needs you</string>
+    <string name="widget_quiet_help_list">See them and switch them</string>
+    <string name="widget_quiet">All quiet</string>
+    <string name="widget_quiet_help">Nothing needs you</string>
+    <string name="widget_empty_help">New alerts appear here</string>
+    <string name="widget_loading">Loading…</string>
+    <string name="widget_one_moment">One moment</string>
+    <string name="widget_alert">Alert</string>
+    <string name="widget_warning_alert">Warning</string>
+    <string name="widget_critical_alert">Critical alert</string>
+    <plurals name="widget_need_you">
+        <item quantity="one">%1$d needs you</item>
+        <item quantity="other">%1$d need you</item>
+    </plurals>
+    <plurals name="widget_critical_count">
+        <item quantity="one">%1$d critical alert</item>
+        <item quantity="other">%1$d critical alerts</item>
+    </plurals>
+    <plurals name="widget_critical_short">
+        <item quantity="one">%1$d critical</item>
+        <item quantity="other">%1$d critical</item>
+    </plurals>
+    <plurals name="widget_warning_count">
+        <item quantity="one">%1$d warning</item>
+        <item quantity="other">%1$d warnings</item>
+    </plurals>
+    <plurals name="widget_unread">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
+    <plurals name="widget_more_unread">
+        <item quantity="one">%1$d more unread</item>
+        <item quantity="other">%1$d more unread</item>
+    </plurals>
+    <plurals name="widget_and_more">
+        <item quantity="one">%1$s, and %2$d more</item>
+        <item quantity="other">%1$s, and %2$d more</item>
+    </plurals>
+    <string name="widget_two">%1$s, %2$s</string>
+    <string name="widget_nothing_urgent">Nothing urgent</string>
+    <string name="widget_not_connected">Not connected</string>
+    <string name="widget_since">Since %1$s</string>
+    <string name="widget_since_retry">Since %1$s. Trying again by itself</string>
+    <string name="widget_not_connected_since">Not connected since %1$s</string>
+    <string name="widget_cant_reach_you">New alerts can\'t reach you</string>
+    <string name="widget_no_new">No new alerts</string>
+    <string name="widget_stopped">Alerts stopped</string>
+    <string name="widget_sign_in">Sign in</string>
+    <string name="widget_open">Open</string>
+    <string name="widget_paused_help">You turned it off</string>
+    <string name="widget_quiet_times">%1$s to %2$s</string>
+    <string name="widget_quiet_times_lines">%1$s\nto %2$s</string>
+    <string name="widget_quiet_on">Quiet hours are on</string>
+    <string name="widget_quiet_now">Quiet now</string>
+    <string name="widget_quiet_until">Alerts wait until %1$s</string>
+    <string name="widget_quiet_until_lines">Until\n%1$s</string>
+    <string name="widget_quiet_off">Quiet hours off</string>
+    <string name="widget_off">Off</string>
+    <string name="widget_quiet_when_on">%1$s to %2$s when on</string>
+    <string name="widget_quiet_any_time">Alerts arrive at any time</string>
+    <string name="widget_quiet_unreachable">Can\'t reach your server</string>
+    <string name="widget_quiet_unreachable_short">Can\'t reach server</string>
+    <string name="widget_quiet_later">Switch works again once connected</string>
+    <string name="widget_quiet_turning_on">Turning on…</string>
+    <string name="widget_quiet_turning_off">Turning off…</string>
+    <string name="widget_quiet_turn_on">Turn quiet hours on</string>
+    <string name="widget_quiet_turn_off">Turn quiet hours off</string>
+    <string name="widget_setup_title">What may it show?</string>
+    <string name="widget_setup_help">Others can see your home screen.</string>
+    <string name="widget_setup_private">Only the kind and the sender</string>
+    <string name="widget_setup_private_example">“%1$s, %2$s”</string>
+    <string name="widget_setup_details">What each alert says</string>
+    <string name="widget_setup_details_example">“%1$s”</string>
+    <string name="widget_setup_add">Add widget</string>
+    <string name="widget_setup_save">Save</string>
+    <string name="widget_sample_unread">3 unread</string>
+    <string name="widget_sample_time_1">1:42 PM</string>
+    <string name="widget_sample_time_2">12:39 PM</string>
+    <string name="widget_sample_source_1">VPS Ecosystem</string>
+    <string name="widget_sample_source_2">Home Server</string>
+    <string name="widget_sample_title_1">Home Server is offline</string>
+    <string name="widget_sample_text_1">Nothing on it can be reached.</string>
+    <string name="widget_sample_title_2">Automatic cleanup is on</string>
+    <string name="widget_sample_text_2">Both servers check storage.</string>
+    <string name="widget_sample_title_3">Nightly backup failed</string>
+    <string name="widget_sample_text_3">It ended with error 1.</string>
 </resources>

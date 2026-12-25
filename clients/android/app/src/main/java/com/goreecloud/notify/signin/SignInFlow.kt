@@ -68,6 +68,7 @@ class SignInFlow(private val app: NotifyApp, private val scope: CoroutineScope) 
         }
         step.value = SignInStep.Idle
         people.value++
+        app.widgets.ask()
         ReceiverService.start(app)
     }
 
@@ -82,6 +83,7 @@ class SignInFlow(private val app: NotifyApp, private val scope: CoroutineScope) 
         ReceiverService.stopAndWait(app)
         app.alerts.erase()
         app.announcer.clear()
+        app.widgets.forget()
         session.begin(server, deviceName, grant)
     }
 

@@ -5,7 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import com.goreecloud.notify.MainActivity
 import com.goreecloud.notify.R
 import com.goreecloud.notify.data.AlertLevel
@@ -88,12 +87,7 @@ class Announcer(private val context: Context) {
 
     fun update(state: ReceiverState) = manager.notify(CONNECTION_ID, connection(state))
 
-    private fun open(alertId: String?): PendingIntent = PendingIntent.getActivity(
-        context, alertId.hashCode(),
-        Intent(context, MainActivity::class.java).setAction("open:${alertId.orEmpty()}")
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(MainActivity.ALERT, alertId),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+    private fun open(alertId: String?): PendingIntent = MainActivity.opening(context, alertId)
 
     companion object {
         const val CONNECTION_ID = 1
