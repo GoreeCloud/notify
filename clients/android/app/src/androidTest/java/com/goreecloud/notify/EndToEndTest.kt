@@ -896,6 +896,10 @@ class EndToEndTest {
     @Test fun prepareRestart() {
         assumeNotNull(arguments.getString("restart"))
         signIn(refuse = false)
+        // The inbox comes back from the server with its older alerts, so the first tip appears at once.
+        see("Tap an alert to open it")
+        see("No more tips").click()
+        waitFor("no tip is left") { true.takeIf { app.session.tipsSeen.size == 3 && !device.hasObject(By.text("Got it")) } }
         turnOnFrontDoor()
     }
 }

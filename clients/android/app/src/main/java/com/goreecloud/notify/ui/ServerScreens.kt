@@ -83,6 +83,14 @@ class SourcesModel(private val app: NotifyApp) {
     }
 }
 
+/** The first source on the page that could be let through quiet hours. None while nothing is on, or once somebody has done it. */
+internal fun firstForNight(sources: List<Source>): Source? {
+    val on = sources.filter { it.enabled }
+    if (on.any { it.duringQuietHours }) return null
+    // The page puts the sources of one sender together.
+    return sources.groupBy { it.publisherId }.values.flatten().firstOrNull { it.enabled }
+}
+
 @Composable
 fun rememberSources(app: NotifyApp): SourcesModel = remember(app) { SourcesModel(app) }
 
@@ -100,8 +108,7 @@ fun SourcesScreen(app: NotifyApp, tips: Tips) {
     // The middle of a switch at the end of its row.
     val middle = with(LocalDensity.current) { 26.dp.toPx() }
     // The tip about it stands at the first of them, as long as nobody has used one.
-    val nightly = (model.loaded as? Loaded.Ready)?.value?.filter { it.enabled }.orEmpty().takeIf { on -> quietHours && on.none { it.duringQuietHours } }
-        ?.groupBy { it.publisherId }?.values?.first()?.first()
+    val nightly = if (quietHours) firstForNight((model.loaded as? Loaded.Ready)?.value.orEmpty()) else null
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { ScreenTitle(stringResource(R.string.sources), Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)) }
