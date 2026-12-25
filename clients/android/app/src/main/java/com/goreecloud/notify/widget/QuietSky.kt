@@ -36,7 +36,8 @@ class QuietSky(private val context: Context) {
         when {
             night && wide -> {
                 icon(canvas, R.drawable.widget_moon, w - 90, 18f, 68f)
-                canvas.drawCircle(w - 112, 36f, 2.5f, star)
+                // Where it is narrow, the words reach this far.
+                if (w >= 300) canvas.drawCircle(w - 112, 36f, 2.5f, star)
                 canvas.drawCircle(w - 20, 34f, 3f, star)
                 canvas.drawCircle(w - 104, 92f, 2f, star)
             }

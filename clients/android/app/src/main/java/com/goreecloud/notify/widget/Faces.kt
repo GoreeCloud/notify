@@ -80,7 +80,7 @@ class Faces(private val context: Context) {
             facts.unreadCount > 0 -> Face(Mark.News, Ground.News, count(R.plurals.widget_unread, facts.unreadCount), context.getString(R.string.widget_nothing_urgent))
             else -> Face(Mark.Fine, Ground.Quiet, context.getString(R.string.widget_quiet), context.getString(R.string.widget_quiet_help))
         }
-        return draw(face, room.shape.let { if (it == Shape.Tall) Shape.Wide else it })
+        return draw(face, room.shape.let { if (it == Shape.Tall) Shape.Wide else it }, room.between)
     }
 
     private fun needs(facts: AlertFacts, details: Boolean, away: String?): Face {
@@ -120,13 +120,14 @@ class Faces(private val context: Context) {
 
     private fun paused() = Face(Mark.Off, Ground.Offline, context.getString(R.string.receiver_off), context.getString(R.string.widget_paused_help))
 
-    private fun draw(face: Face, shape: Shape): RemoteViews {
+    private fun draw(face: Face, shape: Shape, between: Boolean = false): RemoteViews {
         val large = largeText && shape != Shape.Slim
         val views = RemoteViews(
             context.packageName,
             when {
                 large -> R.layout.widget_face_large
                 shape == Shape.Slim -> R.layout.widget_face_slim
+                between -> R.layout.widget_face_medium
                 shape == Shape.Small -> R.layout.widget_face_small
                 shape == Shape.Tall -> R.layout.widget_face_tall
                 else -> R.layout.widget_face_wide
@@ -169,17 +170,19 @@ class Faces(private val context: Context) {
             else -> Shape.Tall
         }
         val day = heading(facts.alerts, zone)
-        stopped(facts.mood)?.let { return draw(it, faceShape(room, shape)) }
+        stopped(facts.mood)?.let { return draw(it, faceShape(room, shape), room.between) }
         if (day == null) return draw(
             when (facts.mood) {
                 Mood.Paused -> paused()
                 else -> Face(Mark.Fine, Ground.Quiet, context.getString(R.string.widget_quiet), context.getString(R.string.widget_empty_help), context.getString(R.string.widget_no_new))
             },
-            faceShape(room, shape),
+            faceShape(room, shape), room.between,
         )
         if (shape == Shape.Small) return newest(facts, details)
         val large = largeText
-        val views = RemoteViews(context.packageName, if (large) R.layout.widget_latest_large else R.layout.widget_latest)
+        // Without a column for the time, a title keeps most of the width. The time then stands under it.
+        val narrow = !large && room.width < 300
+        val views = RemoteViews(context.packageName, if (large) R.layout.widget_latest_large else if (narrow) R.layout.widget_latest_narrow else R.layout.widget_latest)
         views.setTextViewText(R.id.day, dayName(day, today))
         if (!large) {
             val note = when {
@@ -193,14 +196,18 @@ class Faces(private val context: Context) {
         }
         val scale = resources.configuration.fontScale
         // How far apart two alerts stand: as in the drawing, 56 dp in the low widget and 70 in the tall one.
-        val step = if (large) 97 else if (shape == Shape.Wide) 56 else 70
         val text = if (large) 83 else (41 * scale).toInt() + 5
         val above = if (large) 54 else 50
+        val usual = if (large) 97 else if (shape == Shape.Wide) 56 else 70
+        // Home screens differ by a few dp. The low widget moves its alerts together before it leaves one out.
+        val least = if (shape == Shape.Wide && !large) text + 4 else usual
         if (large) size(views, R.id.day, 18f, 30f)
-        val fit = ((room.height - above - text) / step + 1).coerceIn(1, 7)
+        val fit = ((room.height - above - text) / least + 1).coerceIn(1, 7)
+        val step = if (fit > 1) minOf(usual, (room.height - above - text) / (fit - 1)) else usual
+        val alone = minOf(fit, facts.alerts.size) == 1 && room.height >= above + (87 * scale).toInt()
         views.removeAllViews(R.id.rows)
         facts.alerts.take(fit).forEachIndexed { place, stored ->
-            views.addView(R.id.rows, row(stored, details, large, if (place == fit - 1) 0 else step - text, day, zone))
+            views.addView(R.id.rows, row(stored, details, large, if (place == fit - 1) 0 else step - text, day, zone, alone && !large, narrow))
         }
         views.setOnClickPendingIntent(android.R.id.background, MainActivity.opening(context, null))
         return views
@@ -208,8 +215,8 @@ class Faces(private val context: Context) {
 
     private fun faceShape(room: Room, shape: Shape) = if (room.width < 290) Shape.Small else shape
 
-    private fun row(stored: StoredAlert, details: Boolean, large: Boolean, below: Int, day: LocalDate, zone: ZoneId): RemoteViews {
-        val views = RemoteViews(context.packageName, if (large) R.layout.widget_latest_row_large else R.layout.widget_latest_row)
+    private fun row(stored: StoredAlert, details: Boolean, large: Boolean, below: Int, day: LocalDate, zone: ZoneId, alone: Boolean, narrow: Boolean): RemoteViews {
+        val views = RemoteViews(context.packageName, if (large) R.layout.widget_latest_row_large else if (narrow) R.layout.widget_latest_row_narrow else R.layout.widget_latest_row)
         val text = AlertText.of(stored.alert)
         val source = stored.alert.publisherName ?: context.getString(R.string.unnamed_source)
         node(views, text.level, stored.read)
@@ -217,20 +224,26 @@ class Faces(private val context: Context) {
         views.setTextViewText(R.id.title, if (stored.read) title else bold(title))
         views.setTextColor(R.id.title, color(text.level))
         val density = resources.displayMetrics.density
-        views.setViewPadding(R.id.row, ((if (large) 16 else 14) * density).toInt(), 0, (14 * density).toInt(), (below * density).toInt())
+        views.setViewPadding(R.id.row, ((if (large) 16 else if (narrow) 18 else 14) * density).toInt(), 0, (14 * density).toInt(), (below * density).toInt())
         val created = stored.alert.created
         // The heading names one day. An alert of another day says which.
         val time = if (created.atZone(zone).toLocalDate() == day) clock(created.toEpochMilli())
         else DateUtils.formatDateTime(context, created.toEpochMilli(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR or DateUtils.FORMAT_ABBREV_ALL)
-        views.setTextViewText(R.id.time, time)
+        if (!narrow) views.setTextViewText(R.id.time, time)
         if (large) {
             size(views, R.id.title, 14f, 24f)
             size(views, R.id.time, 13f, 21f)
         } else {
             // Its column keeps its width, because the line of the day stands beside it.
-            size(views, R.id.time, 13f, 13.5f)
+            if (!narrow) size(views, R.id.time, 13f, 13.5f)
             views.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, if (text.level == AlertLevel.Info) 15f else 16f)
-            views.setTextViewText(R.id.text, if (details) text.body?.replace('\n', ' ') ?: source else source)
+            val words = if (details) text.body?.replace('\n', ' ') ?: source else source
+            views.setTextViewText(R.id.text, if (narrow) context.getString(R.string.source_and_time, time, words) else words)
+        }
+        if (alone) {
+            // Nobody else needs the room.
+            views.setInt(R.id.title, "setMaxLines", 2)
+            views.setInt(R.id.text, "setMaxLines", 2)
         }
         views.setOnClickPendingIntent(R.id.row, MainActivity.opening(context, stored.alert.id.toString()))
         return views
@@ -284,11 +297,17 @@ class Faces(private val context: Context) {
     }
 
     fun quietHours(facts: QuietFacts, room: Room, now: Instant = Instant.now(), zone: String = ZoneId.systemDefault().id): RemoteViews {
-        val shape = room.shape.let { if (it == Shape.Tall || (it == Shape.Wide && !largeText)) Shape.Wide else if (it == Shape.Slim) it else Shape.Small }
-        stopped(facts.mood)?.let { return signInFirst(it, shape) }
+        val shape = room.shape.let {
+            when {
+                it == Shape.Slim -> it
+                it == Shape.Tall || (!largeText && (it == Shape.Wide || room.between)) -> Shape.Wide
+                else -> Shape.Small
+            }
+        }
+        stopped(facts.mood)?.let { return signInFirst(it, if (room.between) Shape.Small else shape, room.between) }
         if (!facts.known) return if (facts.reachable) RemoteViews(context.packageName, R.layout.widget_wait).also {
             it.setOnClickPendingIntent(android.R.id.background, MainActivity.opening(context, null))
-        } else draw(Face(Mark.Off, Ground.Offline, context.getString(R.string.widget_not_connected), context.getString(R.string.widget_quiet_unreachable), context.getString(R.string.widget_quiet_unreachable_short)), shape)
+        } else draw(Face(Mark.Off, Ground.Offline, context.getString(R.string.widget_not_connected), context.getString(R.string.widget_quiet_unreachable), context.getString(R.string.widget_quiet_unreachable_short)), if (room.between) Shape.Small else shape, room.between)
 
         val night = facts.on
         val hours = facts.hours ?: facts.last ?: usualHours(zone)
@@ -334,7 +353,8 @@ class Faces(private val context: Context) {
         )
         if (shape == Shape.Wide) views.setTextViewText(
             R.id.low,
-            if (!facts.reachable && busy == null) context.getString(R.string.widget_quiet_later) else if (!night) context.getString(R.string.widget_quiet_any_time) else "",
+            // The line above says already that the server is away.
+            if (!facts.reachable && busy == null) if (room.between) "" else context.getString(R.string.widget_quiet_later) else if (!night) context.getString(R.string.widget_quiet_any_time) else "",
         )
         if (shape == Shape.Slim) views.setImageViewResource(R.id.icon, if (night) R.drawable.widget_moon else R.drawable.widget_sun)
         val ink = context.getColor(if (night) R.color.widget_night_ink else R.color.widget_off_ink)
@@ -357,6 +377,10 @@ class Faces(private val context: Context) {
             size(views, R.id.title, 22f, if (room.width < 290) 20f else 34f)
             size(views, R.id.low, 14f, if (room.width < 290) 15f else 26f)
         } else if (shape == Shape.Small) size(views, R.id.low, 14f, 15f)
+        else if (room.between && shape == Shape.Wide) {
+            size(views, R.id.text, 13.5f, 13.5f)
+            size(views, R.id.low, 13f, 13.5f)
+        }
         else if (largeText && shape == Shape.Slim) slimWords(views)
         views.setOnClickPendingIntent(android.R.id.background, MainActivity.opening(context, null))
         return views
@@ -367,8 +391,8 @@ class Faces(private val context: Context) {
         size(views, R.id.text, 14f, 17f)
     }
 
-    private fun signInFirst(face: Face, shape: Shape): RemoteViews {
-        val views = draw(Face(face.mark, face.ground, face.title, face.text, context.getString(R.string.quiet_hours), face.action, context.getString(R.string.quiet_hours)), shape)
+    private fun signInFirst(face: Face, shape: Shape, between: Boolean): RemoteViews {
+        val views = draw(Face(face.mark, face.ground, face.title, face.text, context.getString(R.string.quiet_hours), face.action, context.getString(R.string.quiet_hours)), shape, between)
         if (shape != Shape.Slim) return views
         val ink = context.getColor(face.ground.ink)
         views.setInt(android.R.id.background, "setBackgroundResource", face.ground.shape)

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_ground_paper" android:clipToOutline="true" tools:targetApi="31">
+    <ImageView android:layout_width="2dp" android:layout_height="match_parent" android:contentDescription="@null" android:layout_marginStart="33dp" android:layout_marginTop="66dp" android:background="@color/widget_rail" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="50dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="18dp" android:paddingEnd="18dp" android:baselineAligned="false">
+            <TextView android:id="@+id/day" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/widget_day" android:maxLines="1" android:ellipsize="end" />
+            <ImageView android:id="@+id/note_icon" android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null" android:src="@drawable/widget_not_connected" android:layout_marginEnd="6dp" android:visibility="gone" />
+            <TextView android:id="@+id/note" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:textColor="@color/widget_day" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/rows" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+    </LinearLayout>
+</FrameLayout>
