@@ -38,6 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -63,7 +66,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -276,10 +281,11 @@ private fun Track(modifier: Modifier, whole: Boolean) {
 @Composable
 private fun RenameDialog(app: NotifyApp, now: String, onCancel: () -> Unit, onDone: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    var typed by remember { mutableStateOf(now) }
+    var typed by remember { mutableStateOf(TextFieldValue(now, TextRange(now.length))) }
+    val focus = remember { FocusRequester() }
     var problem by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val wanted = typed.trim()
+    val wanted = typed.text.trim()
     AlertDialog(
         onDismissRequest = onCancel, title = { Text(stringResource(R.string.device_name)) },
         text = {
@@ -287,9 +293,10 @@ private fun RenameDialog(app: NotifyApp, now: String, onCancel: () -> Unit, onDo
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(stringResource(R.string.device_name_help), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
-                    typed, { typed = it.take(60); problem = null }, Modifier.fillMaxWidth().semantics { contentDescription = label }, enabled = !busy, singleLine = true,
+                    typed, { if (it.text.length <= 60) { typed = it; problem = null } }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label }, enabled = !busy, singleLine = true,
                     shape = RoundedCornerShape(16.dp), isError = problem != null, supportingText = problem?.let { { Text(stringResource(it)) } },
                 )
+                LaunchedEffect(Unit) { focus.requestFocus() }
             }
         },
         confirmButton = {

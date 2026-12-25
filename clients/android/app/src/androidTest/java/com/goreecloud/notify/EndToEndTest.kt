@@ -234,11 +234,16 @@ class EndToEndTest {
         assertTrue(app.session.pending == null && !app.session.active)
     }
 
+    /** The fields from top to bottom. A field's name for a screen reader is an element of its own, so it does not lead to the field. */
+    private fun fields(count: Int): List<UiObject2> = waitFor("$count fields") {
+        device.findObjects(By.clazz("android.widget.EditText")).takeIf { it.size == count }?.sortedBy { it.visibleBounds.top }
+    }
+
     private fun rename(owner: NotifyApi) {
         for ((before, after) in listOf("Test phone" to "Pocket phone", "Pocket phone" to "Test phone")) {
             see(By.desc("Rename $before"), "the name").click()
             see("You see it in the list of devices.")
-            see(By.desc("Name of this phone"), "the field").text = after
+            fields(1).single().text = after
             if (after == "Pocket phone") shot("settings-rename")
             see("Rename").click()
             see(By.desc("Rename $after"), "the new name")
@@ -267,8 +272,8 @@ class EndToEndTest {
         assertTrue("nothing is set beforehand", runBlocking { app.ai().access() } == null)
         assertTrue("the page itself is not secret", !protected())
         see("GoreeCloud AI server").click()
-        see(By.desc("Server address"), "address").text = "https://10.0.2.2:9"
-        see(By.desc("Access token"), "token").text = AI_TOKEN
+        see(By.desc("Access token"), "the token's name for a screen reader")
+        fields(2).let { (address, token) -> address.text = "https://10.0.2.2:9"; token.text = AI_TOKEN }
         waitFor("the entry is protected") { true.takeIf { protected() } }
         // Nothing listens there, so the test of the connection fails. Saving is still allowed.
         see("Test connection").click()
@@ -583,6 +588,7 @@ class EndToEndTest {
         launch()
         tab("Settings")
         see(By.desc("From Test phone to $address. Connected"), "the connection")
+        Thread.sleep(1_000)
         shot("settings")
         rename(owner)
         aiSettings()
