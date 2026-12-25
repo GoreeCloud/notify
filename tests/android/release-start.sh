@@ -17,7 +17,7 @@ adb shell am start -W -n "$app/.MainActivity" >/dev/null
 for i in {1..20}; do
  # The screen can change while it is being read, so one failed look means nothing.
  adb shell uiautomator dump /data/local/tmp/window.xml >/dev/null 2>&1 || true
- if adb shell cat /data/local/tmp/window.xml 2>/dev/null | grep 'Connect to your server' >/dev/null; then
+ if adb shell cat /data/local/tmp/window.xml 2>/dev/null | grep 'Set up Notify' >/dev/null; then
   adb exec-out screencap -p > "$out/release.png"
   echo 'PASS the release build opens'
   exit 0

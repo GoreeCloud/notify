@@ -26,6 +26,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import com.goreecloud.notify.data.Session
 import com.goreecloud.notify.net.Alert
 import com.goreecloud.notify.net.NotifyApi
 import com.goreecloud.notify.net.QuietHours
@@ -197,25 +198,200 @@ class EndToEndTest {
         see(By.res("kc-login"), "sign-in button").click()
     }
 
-    private fun signIn() {
+    /** Scrolls until it is on the screen, because large words push the buttons below the edge. */
+    private fun reach(selector: BySelector, what: String): UiObject2 {
+        see(By.pkg(app.packageName), "the app")
+        for (turn in 1..6) {
+            if (device.wait(Until.hasObject(selector), 1_500)) break
+            device.swipe(device.displayWidth / 2, device.displayHeight * 2 / 3, device.displayWidth / 2, device.displayHeight / 3, 30)
+            device.waitForIdle()
+        }
+        return see(selector, what)
+    }
+
+    private fun next() = reach(By.res("next").enabled(true), "the button at the bottom").click()
+    private fun welcome() = see("Set up Notify").click()
+
+    /**
+     * The rest of the setup guide after signing in, with what a person may really do on the way. Leaves
+     * the front door off and quiet hours off, as the checks after it expect.
+     */
+    private fun finishGuide(refuse: Boolean) {
+        see(By.text(Pattern.compile("Let alerts reach you|You won't hear alerts yet")), "the second step")
+        if (Build.VERSION.SDK_INT >= 33) {
+            assertTrue("nothing is allowed beforehand", !manager.areNotificationsEnabled())
+            shot("setup-2-allow")
+            see(By.res("allow-notifications"), "the button").click()
+            val answer = By.res(Pattern.compile(if (refuse) ".*:id/permission_deny_button" else ".*:id/permission_allow_button"))
+            see(answer, "the permission question")
+            // Android ignores a tap that comes too soon after the question appears.
+            waitFor("the question is answered") {
+                device.findObject(answer)?.click()
+                Thread.sleep(500)
+                true.takeIf { !device.hasObject(answer) }
+            }
+            if (refuse) {
+                see("You won't hear alerts yet")
+                see("Continue anyway")
+                shot("setup-2-refused")
+                // What the person would do in Android's settings.
+                see(By.res("allow-notifications"), "the way to the settings").click()
+                waitFor("Android's settings") { true.takeIf { !device.hasObject(By.pkg(app.packageName)) } }
+                shell("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+                waitFor("back in the app") {
+                    device.pressBack()
+                    true.takeIf { device.wait(Until.hasObject(By.pkg(app.packageName)), 2_000) }
+                }
+            }
+            waitFor("notifications allowed") { true.takeIf { manager.areNotificationsEnabled() } }
+        }
+        see("Let alerts reach you")
+        see(By.desc("Allowed"), "the check mark")
+        // The deep sleep check below has to pass without this, so it is taken back at once.
+        see(By.res("allow-sleep"), "the button for sleep").click()
+        see(By.res("android:id/button1"), "Android's own question").click()
+        waitFor("both are allowed") { true.takeIf { device.findObjects(By.desc("Allowed")).size == 2 } }
+        shot("setup-2-allowed")
+        shell("dumpsys deviceidle whitelist -${app.packageName}")
+        next()
+
+        see("What should reach this phone?")
+        see("Stream Fixture")
+        // The test server starts with one source on. It also remembers what this person chose earlier.
+        val chosenEarlier = !refuse
+        see(if (chosenEarlier) "Continue with 2" else "Continue with 1")
+        if (chosenEarlier) {
+            switch("Alerts, front door").click()
+            see("Continue with 1")
+        }
+        // Leaving halfway: the app starts anew and continues at the same step.
+        assertEquals(3, app.session.setupStep)
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        Thread.sleep(1_500)
+        see("What should reach this phone?")
+        switch("Alerts, front door").click()
+        see("Continue with 2")
+        shot("setup-3-choose")
+        assertTrue("the server knows", app.api()!!.sources().single { it.topic == "alerts/front-door" }.enabled)
+        switch("Alerts, front door").click()
+        see("Continue with 1")
+        next()
+
+        see("Quiet at night?")
+        shot("setup-4-quiet")
+        device.pressBack()
+        see("What should reach this phone?")
+        next()
+        see("Quiet at night?")
+        see(By.res("skip").enabled(true), "skip").click()
+
+        see("Notify is ready")
+        see("Connected to $address")
+        see("1 source can reach this phone")
+        shot("setup-5-ready-skipped")
+        assertEquals("skipping changes nothing", null, app.api()!!.quietHours())
+        next()
+        see("Inbox")
+        assertEquals(Session.SETUP_DONE, app.session.setupStep)
+    }
+
+    /** Opens the guide again from the settings and walks through it. It must not change anything by itself. */
+    private fun guideAgain(look: String) {
+        tab("Settings")
+        reach(By.text("Setup and tips"), "the row").click()
+        see("Go through setup again")
+        shot("setup-and-tips$look")
+        reach(By.text("Go through setup again"), "the row").click()
+        see("Set up Notify")
+        shot("setup-0-welcome$look")
+        welcome()
+        see("You are connected")
+        shot("setup-1-connected$look")
+        next()
+        see("Let alerts reach you")
+        shot("setup-2-allow$look")
+        next()
+        see("What should reach this phone?")
+        see("Continue with 2")
+        shot("setup-3-choose$look")
+        next()
+        see("Quiet at night?")
+        reach(By.res("skip").enabled(true), "skip")
+        shot("setup-4-quiet$look")
+    }
+
+    private fun guides(owner: NotifyApi) {
+        guideAgain("-again")
+        next()
+        see("Notify is ready")
+        see("2 sources can reach this phone")
+        shot("setup-5-ready")
+        val hours = owner.quietHours()!!
+        assertEquals("from the settings' own start", LocalTime.of(22, 0) to LocalTime.of(7, 0), hours.start to hours.end)
+        next()
+        see("Inbox")
+        assertEquals("the phone keeps its name", "Test phone", owner.devices().single().name)
+
+        // Again, now that quiet hours are on: it says so, and can turn them off.
+        guideAgain("-later")
+        see("Turn off quiet hours").click()
+        see("Notify is ready")
+        assertEquals(null, owner.quietHours())
+        // Going back through all of it leads out again.
+        for (title in listOf("Quiet at night?", "What should reach this phone?", "Let alerts reach you", "You are connected", "Set up Notify", "Go through setup again")) {
+            device.pressBack()
+            see(title)
+        }
+        device.pressBack()
+        tab("Inbox")
+    }
+
+    private fun showTipsAgain() {
+        tab("Settings")
+        reach(By.text("Setup and tips"), "the row").click()
+        reach(By.text("Show the tips again"), "the row").click()
+        see("Tap an alert to open it")
+    }
+
+    /** The first alert brings the first tip. Tapping the real alert is what it asks for, and ends it. */
+    private fun tipAboutOpening(title: String, body: String) {
+        see("Tap an alert to open it")
+        shot("tip-open")
+        val before = app.session.tipsSeen
+        // Outside the alert nothing happens.
+        device.click(device.displayWidth / 2, device.displayHeight - 200)
+        Thread.sleep(700)
+        assertTrue(before.isEmpty() && app.session.tipsSeen.isEmpty() && device.hasObject(By.text("Tap an alert to open it")))
+        see(title).click()
+        see("Received")
+        see(body)
+        assertEquals(setOf("Open"), app.session.tipsSeen)
+        device.pressBack()
+        see("Inbox")
+        tipAboutReading(sure = false)
+    }
+
+    private fun tipAboutReading(sure: Boolean) {
+        if ("ReadAll" in app.session.tipsSeen) return
+        if (!sure && !device.wait(Until.hasObject(By.text("All seen? Clear the marks")), 3_000)) return
+        see("All seen? Clear the marks")
+        shot("tip-read")
+        see("Got it").click()
+        waitFor("the tip is gone") { true.takeIf { !device.hasObject(By.text("Got it")) } }
+        assertEquals(setOf("Open", "ReadAll"), app.session.tipsSeen)
+    }
+
+    private fun signIn(refuse: Boolean) {
         launch()
+        // After a cancelled try, the guide is already at the first step.
+        if (!device.wait(Until.hasObject(By.res("address")), 3_000)) welcome()
         see(By.res("address"), "address").text = address
         see(By.res("name"), "name").text = "Test phone"
-        shot("setup")
-        see(By.res("sign-in").enabled(true), "sign-in").click()
+        shot("setup-1-connect")
+        reach(By.res("sign-in").enabled(true), "sign-in").click()
         passwordPage()
         state(ReceiverState.Connected)
-        if (Build.VERSION.SDK_INT >= 33 && !manager.areNotificationsEnabled()) {
-            see("Turn on").click()
-            val allow = By.res(Pattern.compile(".*:id/permission_allow_button"))
-            see(allow, "the permission question")
-            // Android ignores a tap that comes too soon after the question appears.
-            waitFor("notifications allowed") {
-                device.findObject(allow)?.click()
-                Thread.sleep(500)
-                true.takeIf { manager.areNotificationsEnabled() }
-            }
-        }
+        finishGuide(refuse)
         assertTrue(manager.areNotificationsEnabled())
     }
 
@@ -230,6 +406,15 @@ class EndToEndTest {
     /** Leaving the browser without signing in must not leave the app stuck. */
     private fun cancelSignIn() {
         launch()
+        see("Set up Notify")
+        shot("setup-0-welcome")
+        welcome()
+        // Nothing listens there.
+        see(By.res("address"), "address").text = "10.0.2.2:9"
+        reach(By.res("sign-in").enabled(true), "sign-in").click()
+        see("Can't reach your server. Check the address, and that this phone is on the right network.")
+        see("Try again")
+        shot("setup-1-no-server")
         see(By.res("address"), "address").text = address
         see(By.res("sign-in").enabled(true), "sign-in").click()
         see(By.res("password"), "Identity's page")
@@ -348,6 +533,13 @@ class EndToEndTest {
         assertEquals("an alert waits in quiet hours", null, notice(waiting))
         tab("Sources")
         val allowed = By.desc("Alerts, front door, also during quiet hours")
+        // The tip points at the real switch of the first source that is on, and using that ends it.
+        see("Let this one wake you")
+        shot("tip-night")
+        switch(By.desc("Alerts, device, also during quiet hours")).click()
+        waitFor("the tip is gone") { true.takeIf { !device.hasObject(By.text("Let this one wake you")) } }
+        assertTrue("Night" in app.session.tipsSeen)
+        waitFor("the switches work again") { true.takeIf { switch(allowed).isEnabled } }
         switch(allowed).click()
         waitFor("the allowed source comes through", 40) { notice(waiting) }
         waitFor("choice shown") { true.takeIf { switch(allowed).isChecked } }
@@ -411,7 +603,18 @@ class EndToEndTest {
             see("The whole app")
             shot("settings-screenshots-dark")
             device.pressBack()
-            tab("Inbox")
+            guideAgain("-dark")
+            see("Skip").click()
+            see("Notify is ready")
+            shot("setup-5-ready-dark")
+            next()
+            showTipsAgain()
+            shot("tip-open-dark")
+            see("Got it").click()
+            see("All seen? Clear the marks")
+            shot("tip-read-dark")
+            see("No more tips").click()
+            waitFor("no tip is left") { true.takeIf { app.session.tipsSeen.size == 3 && !device.hasObject(By.text("Got it")) } }
             shell("cmd uimode night no")
             Thread.sleep(3000)
         }
@@ -431,6 +634,14 @@ class EndToEndTest {
             tab("Settings")
             see(By.desc("Quiet hours"), "quiet hours")
             shot("settings-large-text")
+            guideAgain("-large-text")
+            see("Skip").click()
+            see("Notify is ready")
+            shot("setup-5-ready-large-text")
+            next()
+            showTipsAgain()
+            shot("tip-open-large-text")
+            reach(By.text("No more tips"), "the way out of the tips").click()
             tab("Inbox")
         } finally {
             shell("settings put system font_scale 1.0")
@@ -535,7 +746,7 @@ class EndToEndTest {
 
     @Test fun alertsReachThePhone() {
         cancelSignIn()
-        signIn()
+        signIn(refuse = true)
         see("All quiet")
         val owner = app.api()!!
         val firstRefresh = app.session.grant!!.refreshToken
@@ -583,6 +794,7 @@ class EndToEndTest {
         state(ReceiverState.Connected, 90)
         waitFor("quiet hours can be changed again") { true.takeIf { switch(By.desc("Quiet hours")).isEnabled } }
         tab("Inbox")
+        tipAboutOpening("While asleep", "Doze is on")
         device.pressHome()
         val back = publish("Back online", "After losing the network", "critical")
         val urgent = waitFor("notification after reconnecting") { notice(back) }.notification
@@ -594,6 +806,8 @@ class EndToEndTest {
 
         // Published while receiving is off, delivered afterwards.
         launch()
+        see("Inbox")
+        tipAboutReading(sure = false)
         tab("Settings")
         see(By.desc("From Test phone to $address. Connected"), "the connection")
         shot("settings")
@@ -612,6 +826,7 @@ class EndToEndTest {
 
         // The inbox, the alert, and another device.
         tab("Inbox")
+        tipAboutReading(sure = true)
         see("Someone is at the door")
         see("Today")
         shot("inbox")
@@ -631,6 +846,8 @@ class EndToEndTest {
         shot("remove")
         tab("Remove")
         waitFor("tablet removed", pause = ASKING) { true.takeIf { owner.devices().none { it.id == tablet } } }
+
+        guides(owner)
 
         shell("cmd uimode night yes")
         tab("Inbox")
@@ -669,7 +886,8 @@ class EndToEndTest {
             manager.activeNotifications.firstOrNull { it.notification.extras.getString(Notification.EXTRA_TITLE) == "Alerts have stopped" }
         }
         see("Set up again").click()
-        see("Connect to your server")
+        see("Set up Notify")
+        assertEquals("the next person starts over", Session.SETUP_DONE to emptySet<String>(), app.session.setupStep to app.session.tipsSeen)
         assertTrue(app.alerts.newest().isEmpty() && app.session.grant == null)
         assertTrue("the AI key went with the sign-in", runBlocking { app.ai() }.state.saved.isEmpty())
     }
@@ -677,7 +895,11 @@ class EndToEndTest {
     /** Sets up the restart check. tests/android/e2e.sh does the rest from outside, because a test run stops the app. */
     @Test fun prepareRestart() {
         assumeNotNull(arguments.getString("restart"))
-        signIn()
+        signIn(refuse = false)
+        // The inbox comes back from the server with its older alerts, so the first tip appears at once.
+        see("Tap an alert to open it")
+        see("No more tips").click()
+        waitFor("no tip is left") { true.takeIf { app.session.tipsSeen.size == 3 && !device.hasObject(By.text("Got it")) } }
         turnOnFrontDoor()
     }
 }

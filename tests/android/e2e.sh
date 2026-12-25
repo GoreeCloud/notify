@@ -42,6 +42,11 @@ run storage -e class com.goreecloud.notify.StorageTest
 gallery=0
 run gallery -e class com.goreecloud.notify.WidgetGalleryTest || gallery=1
 run alerts -e class "$t#alertsReachThePhone"
+# The second sign-in allows notifications in the guide. The first one refused them there.
+if [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]]; then
+ adb shell pm revoke "$app" android.permission.POST_NOTIFICATIONS
+ adb shell pm clear-permission-flags "$app" android.permission.POST_NOTIFICATIONS user-set user-fixed
+fi
 run prepare -e restart 1 -e class "$t#prepareRestart"
 # The test runner force-stops the app. Open it once, as a person would, then restart the phone.
 adb shell am start -W -n "$app/com.goreecloud.notify.MainActivity" >/dev/null

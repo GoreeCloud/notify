@@ -6,11 +6,22 @@ A native Kotlin and Jetpack Compose app in `clients/android`. It receives alerts
 
 ## What it does
 
-- **Setup:** server address, a name for the phone, and sign-in. There is no built-in server. Addresses must use HTTPS.
+- **Setup guide:** connect and sign in, allow notifications and work during sleep, choose sources, and quiet hours. See [below](#setup-guide-and-tips). There is no built-in server. Addresses must use HTTPS.
 - **Inbox:** alerts stored on the phone, with source, level and time.
 - **Sources:** choose who may send alerts. Everything is off at first.
 - **Devices:** see and remove other devices.
-- **Settings:** whether alerts get through, rename, pause, sounds, [quiet hours](QUIET-HOURS.md), AI, screenshots, sign out. While quiet hours are on, Sources offers which ones may still come through.
+- **Settings:** whether alerts get through, rename, pause, sounds, [quiet hours](QUIET-HOURS.md), AI, screenshots, the setup guide and tips again, sign out. While quiet hours are on, Sources offers which ones may still come through.
+
+## Setup guide and tips
+
+The founder approved the drawings on December 25, 2026.
+
+- **The guide** has a welcome page, four steps and a last page that says what is really set up. Only signing in is needed; everything after it can be passed. Quiet hours change only when the person says so.
+- **Leaving halfway** is fine: the app continues at the same step. The step belongs to the person who signed in. Signing out forgets it.
+- **Phones that were signed in before** there was a guide do not get it.
+- **Three tips:** open an alert, mark all as read, and let one source through quiet hours. Each appears once, where it helps. It darkens everything except the real control, which keeps working, and using that control ends the tip. "No more tips" ends all of them.
+- **Again:** Settings has the page Setup and tips. The guide then starts from the current choices and changes nothing by itself.
+- Nothing about the guide or the tips leaves the phone.
 
 ## AI and screenshots
 
@@ -40,7 +51,7 @@ They use Android's own widget service (RemoteViews) and no extra library. `tests
 
 ## Signing in
 
-1. The person types the server's address and taps **Sign In with Identity**.
+1. The person types the server's address and taps **Sign in with Identity**.
 2. The app asks that server where people sign in ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)), then reads that issuer's own metadata.
 3. The phone's browser opens Identity's page. The app never sees the password.
 4. The browser returns to the app, which exchanges the answer, checks the signed proof of who signed in, and checks that this person may use the server. Nothing is kept before that.
