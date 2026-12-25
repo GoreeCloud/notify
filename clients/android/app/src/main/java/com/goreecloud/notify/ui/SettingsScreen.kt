@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -91,8 +92,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** A page inside the settings. It fills the screen. */
-enum class SettingsPage { Ai, Screenshots }
+/** A page inside the settings. The first two come from GoreeCloud UI and fill the screen. */
+enum class SettingsPage { Ai, Screenshots, Setup }
 
 /** The founder approved the drawing of these settings on December 25, 2026. */
 @Composable
@@ -150,6 +151,11 @@ fun SettingsScreen(app: NotifyApp, onPage: (SettingsPage) -> Unit, onLeave: (Boo
                 GoreeScreenshotMode.UntilLeaving -> R.string.screenshots_until_leaving
                 GoreeScreenshotMode.Always -> R.string.screenshots_allowed
             }),
+        ) { Next() }
+
+        Section(R.string.settings_help)
+        SettingRow(
+            R.drawable.gc_keyline_rounded_stroke_lightbulb, stringResource(R.string.setup_and_tips), Modifier.clickable(role = Role.Button) { onPage(SettingsPage.Setup) },
         ) { Next() }
 
         Section(R.string.settings_account)
@@ -338,5 +344,36 @@ fun ScreenshotsPage(app: NotifyApp, onBack: () -> Unit) {
             ScreenTitle(stringResource(R.string.screenshots), Modifier.padding(top = 4.dp, bottom = 16.dp))
             GoreeScreenshotSettings(app.screenshots, hasSecretScreens = true, text = GoreeScreenshotText(heading = stringResource(R.string.screenshots_whole_app)))
         }
+    }
+}
+
+/** The guide and the tips again, for whoever wants them. */
+@Composable
+fun SetupAndTipsPage(onSetup: () -> Unit, onTips: () -> Unit, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
+        IconButton(onBack, Modifier.offset(x = (-12).dp)) {
+            Glyph(R.drawable.gc_keyline_rounded_stroke_arrow_left, MaterialTheme.colorScheme.onBackground, stringResource(R.string.back))
+        }
+        ScreenTitle(stringResource(R.string.setup_and_tips), Modifier.padding(top = 4.dp))
+        val rail = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 36.dp).drawBehind { drawLine(rail, Offset(27.dp.toPx(), size.height / 2), Offset(size.width - 27.dp.toPx(), size.height / 2), 3.dp.toPx()) },
+            Arrangement.SpaceBetween,
+        ) {
+            for (icon in listOf(
+                R.drawable.gc_keyline_rounded_stroke_smartphone, R.drawable.gc_keyline_rounded_stroke_bell, R.drawable.gc_keyline_rounded_stroke_radio, R.drawable.gc_keyline_rounded_stroke_moon,
+            )) Box(Modifier.size(54.dp).background(colorResource(R.color.info_ground), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), null, Modifier.size(26.dp), colorResource(R.color.day))
+            }
+        }
+        Text(stringResource(R.string.setup_and_tips_text), Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
+        SettingRow(
+            R.drawable.gc_keyline_rounded_stroke_rotate_ccw, stringResource(R.string.setup_again), Modifier.clickable(role = Role.Button, onClick = onSetup), stringResource(R.string.setup_again_text),
+        ) { Next() }
+        Line()
+        SettingRow(
+            R.drawable.gc_keyline_rounded_stroke_lightbulb, stringResource(R.string.tips_again), Modifier.clickable(role = Role.Button, onClick = onTips), stringResource(R.string.tips_again_text),
+        ) { Next() }
     }
 }
