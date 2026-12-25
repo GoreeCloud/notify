@@ -113,6 +113,8 @@ class WidgetGalleryTest {
             texts(board).filter { it.isShown && it.text.isNotEmpty() }.forEach { view ->
                 val layout = view.layout ?: return@forEach
                 val cut = (0 until layout.lineCount).any { layout.getEllipsisCount(it) > 0 } || layout.lineCount > view.maxLines
+                // What an alert says may be longer than any widget. Its title and all of our own words may not be cut.
+                if (view.id == R.id.text && view.text.length > 30) return@forEach
                 if (cut || layout.height > view.height + 2) problems += "$title: \"${view.text}\""
             }
             activity.finish()

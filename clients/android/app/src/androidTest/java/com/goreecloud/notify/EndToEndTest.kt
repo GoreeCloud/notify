@@ -127,6 +127,10 @@ class EndToEndTest {
     }
 
     private fun see(selector: BySelector, what: String): UiObject2 = device.wait(Until.findObject(selector), 20_000) ?: run {
+        // Now and then the test tool remembers an older screen than the one that is there. So look once more, afresh.
+        if (Build.VERSION.SDK_INT >= 34) instrumentation.uiAutomation.clearCache()
+        device.wait(Until.findObject(selector), 10_000)
+    } ?: run {
         shot("failure")
         throw AssertionError("Not on screen: $what. State ${app.state.value}")
     }

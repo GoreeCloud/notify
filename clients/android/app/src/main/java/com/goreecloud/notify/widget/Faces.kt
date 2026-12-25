@@ -180,7 +180,9 @@ class Faces(private val context: Context) {
         )
         if (shape == Shape.Small) return newest(facts, details)
         val large = largeText
-        val views = RemoteViews(context.packageName, if (large) R.layout.widget_latest_large else R.layout.widget_latest)
+        // Without a column for the time, a title keeps most of the width. The time then stands under it.
+        val narrow = !large && room.width < 300
+        val views = RemoteViews(context.packageName, if (large) R.layout.widget_latest_large else if (narrow) R.layout.widget_latest_narrow else R.layout.widget_latest)
         views.setTextViewText(R.id.day, dayName(day, today))
         if (!large) {
             val note = when {
@@ -205,7 +207,7 @@ class Faces(private val context: Context) {
         val alone = minOf(fit, facts.alerts.size) == 1 && room.height >= above + (87 * scale).toInt()
         views.removeAllViews(R.id.rows)
         facts.alerts.take(fit).forEachIndexed { place, stored ->
-            views.addView(R.id.rows, row(stored, details, large, if (place == fit - 1) 0 else step - text, day, zone, alone && !large))
+            views.addView(R.id.rows, row(stored, details, large, if (place == fit - 1) 0 else step - text, day, zone, alone && !large, narrow))
         }
         views.setOnClickPendingIntent(android.R.id.background, MainActivity.opening(context, null))
         return views
@@ -213,8 +215,8 @@ class Faces(private val context: Context) {
 
     private fun faceShape(room: Room, shape: Shape) = if (room.width < 290) Shape.Small else shape
 
-    private fun row(stored: StoredAlert, details: Boolean, large: Boolean, below: Int, day: LocalDate, zone: ZoneId, alone: Boolean): RemoteViews {
-        val views = RemoteViews(context.packageName, if (large) R.layout.widget_latest_row_large else R.layout.widget_latest_row)
+    private fun row(stored: StoredAlert, details: Boolean, large: Boolean, below: Int, day: LocalDate, zone: ZoneId, alone: Boolean, narrow: Boolean): RemoteViews {
+        val views = RemoteViews(context.packageName, if (large) R.layout.widget_latest_row_large else if (narrow) R.layout.widget_latest_row_narrow else R.layout.widget_latest_row)
         val text = AlertText.of(stored.alert)
         val source = stored.alert.publisherName ?: context.getString(R.string.unnamed_source)
         node(views, text.level, stored.read)
@@ -222,20 +224,21 @@ class Faces(private val context: Context) {
         views.setTextViewText(R.id.title, if (stored.read) title else bold(title))
         views.setTextColor(R.id.title, color(text.level))
         val density = resources.displayMetrics.density
-        views.setViewPadding(R.id.row, ((if (large) 16 else 14) * density).toInt(), 0, (14 * density).toInt(), (below * density).toInt())
+        views.setViewPadding(R.id.row, ((if (large) 16 else if (narrow) 18 else 14) * density).toInt(), 0, (14 * density).toInt(), (below * density).toInt())
         val created = stored.alert.created
         // The heading names one day. An alert of another day says which.
         val time = if (created.atZone(zone).toLocalDate() == day) clock(created.toEpochMilli())
         else DateUtils.formatDateTime(context, created.toEpochMilli(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR or DateUtils.FORMAT_ABBREV_ALL)
-        views.setTextViewText(R.id.time, time)
+        if (!narrow) views.setTextViewText(R.id.time, time)
         if (large) {
             size(views, R.id.title, 14f, 24f)
             size(views, R.id.time, 13f, 21f)
         } else {
             // Its column keeps its width, because the line of the day stands beside it.
-            size(views, R.id.time, 13f, 13.5f)
+            if (!narrow) size(views, R.id.time, 13f, 13.5f)
             views.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, if (text.level == AlertLevel.Info) 15f else 16f)
-            views.setTextViewText(R.id.text, if (details) text.body?.replace('\n', ' ') ?: source else source)
+            val words = if (details) text.body?.replace('\n', ' ') ?: source else source
+            views.setTextViewText(R.id.text, if (narrow) context.getString(R.string.source_and_time, time, words) else words)
         }
         if (alone) {
             // Nobody else needs the room.
@@ -374,7 +377,10 @@ class Faces(private val context: Context) {
             size(views, R.id.title, 22f, if (room.width < 290) 20f else 34f)
             size(views, R.id.low, 14f, if (room.width < 290) 15f else 26f)
         } else if (shape == Shape.Small) size(views, R.id.low, 14f, 15f)
-        else if (room.between && shape == Shape.Wide) size(views, R.id.low, 13f, 13.5f)
+        else if (room.between && shape == Shape.Wide) {
+            size(views, R.id.text, 13.5f, 13.5f)
+            size(views, R.id.low, 13f, 13.5f)
+        }
         else if (largeText && shape == Shape.Slim) slimWords(views)
         views.setOnClickPendingIntent(android.R.id.background, MainActivity.opening(context, null))
         return views
