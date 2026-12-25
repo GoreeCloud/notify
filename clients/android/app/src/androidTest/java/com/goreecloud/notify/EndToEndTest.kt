@@ -34,6 +34,7 @@ import com.goreecloud.notify.widget.LatestAlertsWidget
 import com.goreecloud.notify.widget.NotifyWidget
 import com.goreecloud.notify.widget.QuietHoursWidget
 import com.goreecloud.notify.widget.WidgetSetupActivity
+import com.goreecloud.notify.widget.exampleAlerts
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -390,11 +391,18 @@ class EndToEndTest {
             )
             activity.setContentView(home)
         }
-        publish("Water in the cellar", "The sensor is wet.", "critical")
-        see("1 needs you")
-        see("Water in the cellar")
-        see("Critical alert")
-        assertEquals("only the widget that may show it does", 1, device.findObjects(By.text("Water in the cellar")).size)
+        // The examples of the pictures stand before every real alert. These older ones do not.
+        app.alerts.erase()
+        exampleAlerts(app).forEach { app.alerts.keep(it.alert); app.alerts.markRead(it.alert.id) }
+        val wet = publish("Water in the cellar", "The sensor is wet.", "critical")
+        waitFor("the alert") { notice(wet) }
+        // The announcement on top of the screen says the same words, so it has to go first.
+        app.announcer.clear()
+        fun inWidgets(text: String) = By.pkg(app.packageName).text(text)
+        see(inWidgets("1 needs you"), "the glance")
+        see(inWidgets("Water in the cellar"), "the alert in the widget that may show it")
+        see(inWidgets("Critical alert"), "the alert in the careful widget")
+        assertEquals("only the widget that may show it does", 1, device.findObjects(inWidgets("Water in the cellar")).size)
 
         // The switch says "on" only once the server has recorded it.
         see(By.desc("Turn quiet hours on"), "the switch").click()
@@ -518,6 +526,8 @@ class EndToEndTest {
         // The sign-in ends at Identity: receiving stops and says why. The same person continues where they were.
         waitFor("the sign-in was renewed by itself", 90) { true.takeIf { app.session.grant?.refreshToken != firstRefresh } }
         val phone = app.session.device
+        val kept = app.alerts.newest().size
+        assertTrue(kept > 0)
         endSignInAtIdentity()
         state(ReceiverState.SignedOut, 120)
         see("Sign in again")
@@ -526,7 +536,7 @@ class EndToEndTest {
         passwordPage()
         state(ReceiverState.Connected)
         assertEquals(phone, app.session.device)
-        assertTrue(app.alerts.newest().size >= 5)
+        assertTrue("alerts stay", app.alerts.newest().size >= kept)
         val again = publish("Signed in again", "Still the same phone")
         waitFor("alerts after signing in again") { notice(again) }
 
