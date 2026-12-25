@@ -362,12 +362,12 @@ fun SetupAndTipsPage(onSetup: () -> Unit, onTips: () -> Unit, onBack: () -> Unit
             Arrangement.SpaceBetween,
         ) {
             for (icon in listOf(
-                R.drawable.gc_keyline_rounded_stroke_server, R.drawable.gc_keyline_rounded_stroke_bell, R.drawable.gc_keyline_rounded_stroke_radio, R.drawable.gc_keyline_rounded_stroke_moon,
+                R.drawable.gc_keyline_rounded_stroke_smartphone, R.drawable.gc_keyline_rounded_stroke_bell, R.drawable.gc_keyline_rounded_stroke_radio, R.drawable.gc_keyline_rounded_stroke_moon,
             )) Box(Modifier.size(54.dp).background(colorResource(R.color.info_ground), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(painterResource(icon), null, Modifier.size(26.dp), colorResource(R.color.day))
             }
         }
-        Text(stringResource(R.string.setup_and_tips_text), Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.setup_and_tips_text), Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
         SettingRow(
             R.drawable.gc_keyline_rounded_stroke_rotate_ccw, stringResource(R.string.setup_again), Modifier.clickable(role = Role.Button, onClick = onSetup), stringResource(R.string.setup_again_text),
         ) { Next() }

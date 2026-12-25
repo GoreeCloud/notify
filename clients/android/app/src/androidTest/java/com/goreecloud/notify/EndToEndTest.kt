@@ -257,8 +257,13 @@ class EndToEndTest {
 
         see("What should reach this phone?")
         see("Stream Fixture")
-        // The test server starts with one source on, and the guide says so.
-        see("Continue with 1")
+        // The test server starts with one source on. It also remembers what this person chose earlier.
+        val chosenEarlier = !refuse
+        see(if (chosenEarlier) "Continue with 2" else "Continue with 1")
+        if (chosenEarlier) {
+            switch("Alerts, front door").click()
+            see("Continue with 1")
+        }
         // Leaving halfway: the app starts anew and continues at the same step.
         assertEquals(3, app.session.setupStep)
         app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
