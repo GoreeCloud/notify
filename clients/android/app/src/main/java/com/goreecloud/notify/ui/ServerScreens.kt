@@ -195,6 +195,7 @@ fun SettingsScreen(app: NotifyApp, onLeave: (Boolean) -> Unit) {
         GoreeExpressiveSwitch(stringResource(R.string.receive_alerts), receiving, {
             receiving = it
             app.session.setPaused(!it)
+            app.widgets.ask()
             if (it) ReceiverService.start(app) else ReceiverService.stop(app)
         })
         Text(

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/widget_glance_help" android:initialLayout="@layout/widget_wait"
+    android:minWidth="250dp" android:minHeight="110dp" android:targetCellWidth="4" android:targetCellHeight="2"
+    android:minResizeWidth="110dp" android:minResizeHeight="40dp" android:maxResizeWidth="500dp" android:maxResizeHeight="250dp"
+    android:resizeMode="horizontal|vertical" android:updatePeriodMillis="1800000" android:widgetCategory="home_screen"
+    android:configure="com.goreecloud.notify.widget.WidgetSetupActivity" android:widgetFeatures="reconfigurable"
+    android:previewImage="@drawable/widget_list_glance" android:previewLayout="@layout/widget_face_wide" tools:targetApi="31" />

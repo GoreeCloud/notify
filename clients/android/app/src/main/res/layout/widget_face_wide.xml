@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_ground_quiet" android:clipToOutline="true" tools:targetApi="31">
+    <ImageView android:layout_width="184dp" android:layout_height="287.5dp" android:contentDescription="@null" android:src="@drawable/widget_phone" android:layout_gravity="top|end" android:layout_marginTop="-4dp" android:layout_marginEnd="-6dp" />
+    <ImageView android:id="@+id/mark" android:layout_width="184dp" android:layout_height="287.5dp" android:contentDescription="@null" android:src="@drawable/widget_mark_ok" android:layout_gravity="top|end" android:layout_marginTop="-4dp" android:layout_marginEnd="-6dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="18dp" android:layout_marginTop="12dp" android:layout_marginEnd="172dp">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="34sp"
+            android:textSize="26sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="15sp" android:autoSizeMaxTextSize="26sp" android:autoSizeStepGranularity="1sp" android:textColor="@color/widget_quiet_ink" android:textStyle="bold" android:letterSpacing="-0.015"
+            android:maxLines="1" android:ellipsize="end" android:text="@string/widget_quiet" />
+        <TextView android:id="@+id/text" android:breakStrategy="balanced" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="15sp" android:textColor="@color/widget_quiet_ink"
+            android:maxLines="3" android:ellipsize="end" android:text="@string/widget_quiet_help" android:layout_marginTop="2dp" android:lineSpacingExtra="1dp" />
+    </LinearLayout>
+    <Button android:id="@+id/action" android:layout_width="wrap_content" android:layout_height="48dp" android:minWidth="48dp" android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:background="@drawable/widget_button" android:textAllCaps="false" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/widget_signed_out"
+        android:stateListAnimator="@null" android:maxLines="1" android:layout_gravity="bottom|start" android:layout_marginStart="18dp" android:layout_marginBottom="14dp" android:visibility="gone" />
+</FrameLayout>

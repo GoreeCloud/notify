@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn, because phones before Android 12 have no switch for widgets. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="56dp" android:height="48dp" android:viewportWidth="56" android:viewportHeight="48">
+    <path android:fillColor="#FFB72B" android:pathData="M18,10H38A14,14 0 0 1 52,24V24A14,14 0 0 1 38,38H18A14,14 0 0 1 4,24V24A14,14 0 0 1 18,10Z" />
+    <path android:fillColor="#2A1A4A" android:pathData="M28,24A10,10 0 1 1 48,24A10,10 0 1 1 28,24Z" />
+</vector>

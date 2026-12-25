@@ -81,12 +81,15 @@ import com.goreecloud.notify.data.AlertLevel
 import com.goreecloud.notify.data.AlertText
 import com.goreecloud.notify.data.StoredAlert
 import com.goreecloud.notify.data.byDay
+import com.goreecloud.notify.data.happened
 import com.goreecloud.notify.data.readableTopic
 import com.goreecloud.notify.receive.ReceiverState
 import com.goreecloud.notify.signin.SignInStep
 import com.goreecloud.ui.material3.GoreeButtonVariant
 import com.goreecloud.ui.material3.GoreeCloudTheme
 import com.goreecloud.ui.material3.GoreeExpressiveButton
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
@@ -356,13 +359,15 @@ fun AlertScreen(app: NotifyApp, id: UUID, onSources: () -> Unit, onBack: () -> U
                     Text(text.body ?: stringResource(R.string.no_text), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 26.sp))
                     Text(stringResource(R.string.details), Modifier.padding(top = 28.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                     val zone = ZoneId.systemDefault()
-                    val received = if (alert.created.atZone(zone).toLocalDate() == LocalDate.now(zone)) {
-                        stringResource(R.string.today_at, DateFormat.getTimeFormat(context).format(Date.from(alert.created)))
-                    } else DateUtils.formatDateTime(context, alert.created.toEpochMilli(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+                    val since = text.details.firstOrNull { it.first == "happened" }?.let { happened(it.second, zone) }
+                    // Senders name the minute. Two times that are practically the same say nothing more than one.
+                    val soon = since != null && Duration.between(since, alert.created).abs() < Duration.ofMinutes(2)
                     val facts = listOf(
-                        stringResource(R.string.detail_received) to received, stringResource(R.string.detail_topic) to readableTopic(alert.topic),
+                        stringResource(R.string.detail_received) to moment(alert.created, zone), stringResource(R.string.detail_topic) to readableTopic(alert.topic),
                         stringResource(R.string.detail_source) to (alert.publisherName ?: stringResource(R.string.unnamed_source)),
-                    ) + text.details.map { (name, value) -> name.replace('_', ' ').replaceFirstChar { it.uppercase() } to value }
+                    ) + text.details.filterNot { soon && it.first == "happened" }.map { (name, value) ->
+                        name.replace('_', ' ').replaceFirstChar { it.uppercase() } to if (name == "happened" && since != null) moment(since, zone) else value
+                    }
                     facts.forEach { (name, value) -> Fact(name, value) }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
@@ -370,6 +375,14 @@ fun AlertScreen(app: NotifyApp, id: UUID, onSources: () -> Unit, onBack: () -> U
             GoreeExpressiveButton(stringResource(R.string.source_settings), onSources, Modifier.offset(x = (-12).dp).padding(top = 16.dp), GoreeButtonVariant.Quiet)
         }
     }
+}
+
+/** In the phone's own time, however the sender writes it. */
+@Composable
+private fun moment(time: Instant, zone: ZoneId): String {
+    val context = LocalContext.current
+    return if (time.atZone(zone).toLocalDate() == LocalDate.now(zone)) stringResource(R.string.today_at, DateFormat.getTimeFormat(context).format(Date.from(time)))
+    else DateUtils.formatDateTime(context, time.toEpochMilli(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
 }
 
 /** A name and its value. Side by side when both are short, one above the other when not. */

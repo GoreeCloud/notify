@@ -52,6 +52,23 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a connection to the person's own notification server, so that alerts arrive without an outside push service." />
         </service>
+        <!-- Widgets. Only Android itself talks to them. -->
+        <receiver android:name=".widget.LatestAlertsWidget" android:exported="false" android:label="@string/widget_latest">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_latest" />
+        </receiver>
+        <receiver android:name=".widget.AtAGlanceWidget" android:exported="false" android:label="@string/widget_glance">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_glance" />
+        </receiver>
+        <receiver android:name=".widget.QuietHoursWidget" android:exported="false" android:label="@string/quiet_hours">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quiet" />
+        </receiver>
+        <!-- The home screen opens this when a widget is added. It checks that the widget is one of ours. -->
+        <activity android:name=".widget.WidgetSetupActivity" android:exported="true" android:excludeFromRecents="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
         <receiver android:name=".receive.CheckReceiver" android:exported="false" />
         <receiver android:name=".receive.RestartReceiver" android:exported="false">
             <intent-filter>

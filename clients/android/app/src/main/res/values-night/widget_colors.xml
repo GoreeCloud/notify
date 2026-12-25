@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- From the approved drawing of the widgets, December 24, 2026. -->
+<resources>
+    <color name="widget_critical">#8C1D18</color>
+    <color name="widget_critical_ink">#FFFFFF</color>
+    <color name="widget_warning">#6B4300</color>
+    <color name="widget_warning_ink">#FFF1D9</color>
+    <color name="widget_news">#443566</color>
+    <color name="widget_quiet">#2F2646</color>
+    <color name="widget_quiet_ink">#F4EFFF</color>
+    <color name="widget_offline">#2C2A33</color>
+    <color name="widget_offline_ink">#F2F0F6</color>
+    <color name="widget_signed_out">#4A3408</color>
+    <color name="widget_signed_out_ink">#FFF1D9</color>
+    <color name="widget_paper">#282235</color>
+    <color name="widget_ink">#F3F0F8</color>
+    <color name="widget_soft">#C9C3D6</color>
+    <color name="widget_day">#D6C8F7</color>
+    <color name="widget_rail">#5A4B82</color>
+    <color name="widget_critical_text">#FFB4AB</color>
+    <color name="widget_warning_text">#FFCE83</color>
+    <color name="widget_critical_node">#FFB4AB</color>
+    <color name="widget_critical_on">#3A0906</color>
+    <color name="widget_warning_node">#FFCE83</color>
+    <color name="widget_warning_on">#332000</color>
+    <color name="widget_info_node">#A98FE8</color>
+    <color name="widget_slim">#2A1A4A</color>
+    <color name="widget_slim_line">#B9A9DD</color>
+    <color name="widget_slim_ink">#F4EFFF</color>
+    <color name="widget_off">#4A3408</color>
+    <color name="widget_off_hill">#6B4C0C</color>
+    <color name="widget_off_ink">#FFF1D9</color>
+    <color name="widget_off_soft">#FFE4B0</color>
+</resources>

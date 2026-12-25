@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_ground_quiet" android:clipToOutline="true" tools:targetApi="31">
+    <ImageView android:layout_width="118dp" android:layout_height="184.375dp" android:contentDescription="@null" android:src="@drawable/widget_phone" android:layout_gravity="top|end" android:layout_marginTop="68dp" android:layout_marginEnd="6dp" />
+    <ImageView android:id="@+id/mark" android:layout_width="118dp" android:layout_height="184.375dp" android:contentDescription="@null" android:src="@drawable/widget_mark_wait" android:layout_gravity="top|end" android:layout_marginTop="68dp" android:layout_marginEnd="6dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="16dp" android:layout_marginTop="12dp" android:layout_marginEnd="10dp">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="19sp" android:textColor="@color/widget_quiet_ink" android:textStyle="bold"
+            android:maxLines="1" android:ellipsize="end" android:text="@string/widget_loading" />
+        <TextView android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="14sp" android:textColor="@color/widget_quiet_ink"
+            android:maxLines="1" android:ellipsize="end" android:text="@string/widget_one_moment" />
+    </LinearLayout>
+</FrameLayout>

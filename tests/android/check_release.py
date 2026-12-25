@@ -35,4 +35,7 @@ for forbidden in (b"com/google/firebase", b"com/google/android/gms", b"org/unifi
 assert re.search(r"cleartextTrafficPermitted\S*=\"?false", network) and "true" not in network, f"Unencrypted connections are allowed:\n{network}"
 assert "certificates" not in network and "debug-overrides" not in network, "The release build trusts added certificates"
 assert "com.goreecloud.notify.dev" not in manifest, "The development sign-in address is in the release build"
+widgets = sum("android.appwidget.provider" in line for line in manifest.splitlines())
+assert 1 <= widgets <= 5, f"{widgets} widgets, but one to five are required"
+print(f"PASS {widgets} widgets")
 print("PASS release app: expected permissions only, no backups, no push service, encrypted connections and built-in trust only")

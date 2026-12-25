@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_ground_paper" android:clipToOutline="true" tools:targetApi="31">
+    <ImageView android:id="@+id/sky" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingStart="14dp" android:paddingEnd="12dp" android:baselineAligned="false">
+        <ImageView android:id="@+id/icon" android:layout_width="36dp" android:layout_height="36dp" android:contentDescription="@null" android:src="@drawable/widget_moon" android:layout_marginStart="4dp" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="8dp" android:orientation="vertical">
+            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="19sp" android:textColor="@color/widget_night_ink" android:textStyle="bold"
+                android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="14sp" android:textColor="@color/widget_night_ink"
+                android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ImageButton android:id="@+id/quiet_switch" android:layout_width="56dp" android:layout_height="48dp" android:background="@null" android:src="@drawable/widget_switch_on" android:contentDescription="@string/widget_quiet_turn_off" />
+    </LinearLayout>
+</FrameLayout>

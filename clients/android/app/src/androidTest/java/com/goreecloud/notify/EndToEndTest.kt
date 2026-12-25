@@ -1,14 +1,24 @@
 package com.goreecloud.notify
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationManager
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
+import android.os.Bundle
 import android.service.notification.StatusBarNotification
+import android.view.Gravity
 import android.view.KeyEvent
+import android.widget.LinearLayout
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.StaleObjectException
@@ -19,6 +29,12 @@ import com.goreecloud.notify.net.Alert
 import com.goreecloud.notify.net.NotifyApi
 import com.goreecloud.notify.net.QuietHours
 import com.goreecloud.notify.receive.ReceiverState
+import com.goreecloud.notify.widget.AtAGlanceWidget
+import com.goreecloud.notify.widget.LatestAlertsWidget
+import com.goreecloud.notify.widget.NotifyWidget
+import com.goreecloud.notify.widget.QuietHoursWidget
+import com.goreecloud.notify.widget.WidgetSetupActivity
+import com.goreecloud.notify.widget.exampleAlerts
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -144,7 +160,18 @@ class EndToEndTest {
 
     /** Fills in Identity's own page in the browser. Skipped when the browser is still signed in. */
     private fun passwordPage() {
-        waitFor("Identity's page or the app", 60) { true.takeIf { app.state.value == ReceiverState.Connected || device.hasObject(By.res("password")) } }
+        // Now and then the test tool sees nothing inside the browser, although the page is there. Coming
+        // back to it, as a person does from another app, makes the browser describe the page again.
+        fun ready() = app.state.value == ReceiverState.Connected || device.hasObject(By.res("password"))
+        for (turn in 1..3) {
+            val end = System.currentTimeMillis() + 20_000
+            while (!ready() && System.currentTimeMillis() < end) Thread.sleep(200)
+            if (ready() || !device.hasObject(By.pkg("com.android.chrome"))) break
+            device.pressHome()
+            Thread.sleep(1_000)
+            launch()
+        }
+        waitFor("Identity's page or the app", 60) { true.takeIf { ready() } }
         if (app.state.value == ReceiverState.Connected) return
         shot("identity")
         device.findObject(By.res("username"))?.takeIf { it.isEnabled && it.className.endsWith("EditText") }?.text = "alex"
@@ -306,6 +333,97 @@ class EndToEndTest {
         shot("timeline-read")
     }
 
+    /** Through Android's own widget service, with this app in the place of a home screen. */
+    private fun widgets(owner: NotifyApi) {
+        shell("appwidget grantbind --package ${app.packageName} --user 0")
+        val service = AppWidgetManager.getInstance(app)
+        lateinit var host: AppWidgetHost
+        lateinit var activity: Activity
+        instrumentation.runOnMainSync {
+            activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single()
+            host = AppWidgetHost(activity, 4711).apply { startListening() }
+        }
+        fun place(kind: Class<out NotifyWidget>, height: Int): Int {
+            val id = host.allocateAppWidgetId()
+            val size = Bundle().apply {
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 342); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 342)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, height); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height)
+            }
+            assertTrue("$kind can be placed", service.bindAppWidgetIdIfAllowed(id, ComponentName(app, kind), size))
+            return id
+        }
+        val open = place(LatestAlertsWidget::class.java, 164)
+        val careful = place(LatestAlertsWidget::class.java, 164)
+        val glance = place(AtAGlanceWidget::class.java, 164)
+        val quiet = place(QuietHoursWidget::class.java, 164)
+
+        // The question about what may be shown, for the first one only.
+        app.startActivity(
+            Intent(app, WidgetSetupActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        see("What may it show?")
+        Thread.sleep(1_000)
+        shot("widget-setup")
+        see("What each alert says").click()
+        Thread.sleep(500)
+        shot("widget-setup-details")
+        see("Add widget").click()
+        waitFor("the choice is kept") { true.takeIf { app.widgets.store.details(open) } }
+        assertTrue("nothing is shown without a choice", !app.widgets.store.details(careful) && !app.widgets.store.details(glance))
+        // A number that is not one of our widgets gets no question.
+        app.startActivity(Intent(app, WidgetSetupActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 1).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Thread.sleep(1_500)
+        assertTrue(!device.hasObject(By.text("What may it show?")))
+
+        launch()
+        waitFor("the app is in front") { true.takeIf { device.hasObject(By.text("Inbox")) } }
+        instrumentation.runOnMainSync {
+            activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).first { it is MainActivity }
+            val density = activity.resources.displayMetrics.density
+            val home = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setBackgroundColor(Color.parseColor("#CFC4EA"))
+            }
+            for (id in listOf(open, careful, glance, quiet)) home.addView(
+                host.createView(activity, id, service.getAppWidgetInfo(id)).apply { setPadding(0, 0, 0, 0) },
+                LinearLayout.LayoutParams((342 * density).toInt(), (164 * density).toInt()).apply { bottomMargin = (14 * density).toInt() },
+            )
+            activity.setContentView(home)
+        }
+        // The examples of the pictures stand before every real alert. These older ones do not.
+        app.alerts.erase()
+        exampleAlerts(app).forEach { app.alerts.keep(it.alert); app.alerts.markRead(it.alert.id) }
+        val wet = publish("Water in the cellar", "The sensor is wet.", "critical")
+        waitFor("the alert") { notice(wet) }
+        // The announcement on top of the screen says the same words, so it has to go first.
+        app.announcer.clear()
+        fun inWidgets(text: String) = By.pkg(app.packageName).text(text)
+        see(inWidgets("1 needs you"), "the glance")
+        see(inWidgets("Water in the cellar"), "the alert in the widget that may show it")
+        see(inWidgets("Critical alert"), "the alert in the careful widget")
+        assertEquals("only the widget that may show it does", 1, device.findObjects(inWidgets("Water in the cellar")).size)
+
+        // The switch says "on" only once the server has recorded it.
+        see(By.desc("Turn quiet hours on"), "the switch").click()
+        see(By.desc("Turn quiet hours off"), "the switch, on")
+        waitFor("the server knows", pause = ASKING) { owner.quietHours() }
+        shot("widgets-live")
+        see(By.desc("Turn quiet hours off"), "the switch").click()
+        see(By.desc("Turn quiet hours on"), "the switch, off")
+        waitFor("the server forgot", pause = ASKING) { true.takeIf { owner.quietHours() == null } }
+
+        app.alerts.markAllRead()
+        see("All quiet")
+        shot("widgets-live-quiet")
+        instrumentation.runOnMainSync {
+            host.stopListening()
+            host.deleteHost()
+            activity.recreate()
+        }
+        see("Connected")
+    }
+
     @Test fun alertsReachThePhone() {
         cancelSignIn()
         signIn()
@@ -403,10 +521,13 @@ class EndToEndTest {
         }
         shell("cmd uimode night no")
         pictures()
+        widgets(owner)
 
         // The sign-in ends at Identity: receiving stops and says why. The same person continues where they were.
         waitFor("the sign-in was renewed by itself", 90) { true.takeIf { app.session.grant?.refreshToken != firstRefresh } }
         val phone = app.session.device
+        val kept = app.alerts.newest().size
+        assertTrue(kept > 0)
         endSignInAtIdentity()
         state(ReceiverState.SignedOut, 120)
         see("Sign in again")
@@ -415,7 +536,7 @@ class EndToEndTest {
         passwordPage()
         state(ReceiverState.Connected)
         assertEquals(phone, app.session.device)
-        assertTrue(app.alerts.newest().size >= 5)
+        assertTrue("alerts stay", app.alerts.newest().size >= kept)
         val again = publish("Signed in again", "Still the same phone")
         waitFor("alerts after signing in again") { notice(again) }
 

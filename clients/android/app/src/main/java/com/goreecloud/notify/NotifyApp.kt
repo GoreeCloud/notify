@@ -2,6 +2,7 @@ package com.goreecloud.notify
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import com.goreecloud.notify.data.AlertStore
 import com.goreecloud.notify.data.Session
 import com.goreecloud.notify.net.NotifyApi
@@ -13,6 +14,7 @@ import com.goreecloud.notify.receive.ReceiverState
 import com.goreecloud.notify.signin.Access
 import com.goreecloud.notify.signin.IdentityClient
 import com.goreecloud.notify.signin.SignInFlow
+import com.goreecloud.notify.widget.Widgets
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.IOException
@@ -26,6 +28,18 @@ class NotifyApp : Application() {
     val alerts by lazy { AlertStore(this) }
     val announcer by lazy { Announcer(this) }
     val state = MutableStateFlow(ReceiverState.Off)
+    val widgets by lazy { Widgets(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        widgets.follow(MainScope())
+    }
+
+    /** The widgets' pictures are drawn for light or dark, a text size and a language. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        widgets.ask()
+    }
 
     fun api(): NotifyApi? = session.server?.let { NotifyApi(it, access::token) }
 
@@ -53,6 +67,7 @@ class NotifyApp : Application() {
         session.end()
         alerts.erase()
         announcer.clear()
+        widgets.forget()
         return told && ended
     }
 }

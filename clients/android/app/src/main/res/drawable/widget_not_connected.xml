@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="18dp" android:height="18dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="@color/widget_day" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4,4l16,16" />
+    <path android:strokeColor="@color/widget_day" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M20,16.5a4.5,4.5 0 0 0 -3,-7.5a6,6 0 0 0 -6.5,-3.8" />
+    <path android:strokeColor="@color/widget_day" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7.2,8.2A5,5 0 0 0 7.5,18H17" />
+</vector>

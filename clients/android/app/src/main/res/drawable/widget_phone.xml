@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The approved Notify icon's phone and alert, in GoreeCloud/brand-assets. A mark goes on the alert. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="128dp" android:height="200dp" android:viewportWidth="128" android:viewportHeight="200">
+    <path android:fillColor="#2A1A4A" android:pathData="M42,14H86A17,17 0 0 1 103,31V217A17,17 0 0 1 86,234H42A17,17 0 0 1 25,217V31A17,17 0 0 1 42,14Z" />
+    <path android:fillColor="#7A5BC7" android:pathData="M43,22H85A10,10 0 0 1 95,32V222A10,10 0 0 1 85,232H43A10,10 0 0 1 33,222V32A10,10 0 0 1 43,22Z" />
+    <path android:fillColor="#2A1A4A" android:pathData="M57.5,27H70.5A3.5,3.5 0 0 1 74,30.5V30.5A3.5,3.5 0 0 1 70.5,34H57.5A3.5,3.5 0 0 1 54,30.5V30.5A3.5,3.5 0 0 1 57.5,27Z" />
+    <path android:fillColor="#2A1A4A" android:pathData="M26,43H102A18,18 0 0 1 120,61V73A18,18 0 0 1 102,91H26A18,18 0 0 1 8,73V61A18,18 0 0 1 26,43Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M26,49H102A12,12 0 0 1 114,61V73A12,12 0 0 1 102,85H26A12,12 0 0 1 14,73V61A12,12 0 0 1 26,49Z" />
+    <path android:fillColor="#2A1A4A" android:pathData="M56,56.5H100A4,4 0 0 1 104,60.5V60.5A4,4 0 0 1 100,64.5H56A4,4 0 0 1 52,60.5V60.5A4,4 0 0 1 56,56.5Z" />
+    <path android:fillColor="#B9A9DD" android:pathData="M55.75,70H82.25A3.75,3.75 0 0 1 86,73.75V73.75A3.75,3.75 0 0 1 82.25,77.5H55.75A3.75,3.75 0 0 1 52,73.75V73.75A3.75,3.75 0 0 1 55.75,70Z" />
+</vector>

@@ -66,6 +66,7 @@ fun QuietHoursSetting(app: NotifyApp) {
     // True for the beginning, false for the end.
     var picking by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(attempt) { loaded = ask { app.server().quietHours() } }
+    LaunchedEffect(loaded) { (loaded as? Loaded.Ready)?.let { app.widgets.heard(it.value) } }
 
     fun save(hours: QuietHours?) {
         saving = true

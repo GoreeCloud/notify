@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="32dp" android:height="32dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:fillColor="@color/widget_critical_node" android:pathData="M0,16A16,16 0 1 1 32,16A16,16 0 1 1 0,16Z" />
+    <group android:scaleX="0.75" android:scaleY="0.75" android:translateX="7" android:translateY="7">
+        <path android:strokeColor="@color/widget_critical_on" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.3,3h7.4L21,8.3v7.4L15.7,21H8.3L3,15.7V8.3z" />
+        <path android:strokeColor="@color/widget_critical_on" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,8v4.5" />
+        <path android:strokeColor="@color/widget_critical_on" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,16h0.01" />
+    </group>
+</vector>

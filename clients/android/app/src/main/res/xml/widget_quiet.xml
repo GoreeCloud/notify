@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/widget_quiet_help_list" android:initialLayout="@layout/widget_wait"
+    android:minWidth="250dp" android:minHeight="110dp" android:targetCellWidth="4" android:targetCellHeight="2"
+    android:minResizeWidth="110dp" android:minResizeHeight="40dp" android:maxResizeWidth="500dp" android:maxResizeHeight="250dp"
+    android:resizeMode="horizontal|vertical" android:updatePeriodMillis="1800000" android:widgetCategory="home_screen"
+    android:previewImage="@drawable/widget_list_quiet" android:previewLayout="@layout/widget_quiet_preview" tools:targetApi="31" />

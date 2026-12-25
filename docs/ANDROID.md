@@ -12,6 +12,23 @@ A native Kotlin and Jetpack Compose app in `clients/android`. It receives alerts
 - **Devices:** see and remove other devices.
 - **Settings:** pause, [quiet hours](QUIET-HOURS.md), rename, sound settings, sign out. While quiet hours are on, Sources offers which ones may still come through.
 
+## Widgets
+
+Three widgets for the home screen, drawn at the size the phone gives them, in light and dark. The founder approved the drawings on December 24, 2026.
+
+| Widget | Shows |
+| --- | --- |
+| Latest alerts | The newest alerts on a timeline. A tap opens that alert |
+| At a glance | How many unread critical alerts and warnings need the person. Also: not connected, receiving off, signed out |
+| Quiet hours | The times, whether it is quiet now, and a switch. It shows the new state only once the server has recorded it |
+
+- **Private first:** other people can see a home screen. A widget shows only the kind of alert and who sent it, until the person allows more for that one widget. Android opens this question when an alert widget is added, and again when it is edited. Signing out forgets the choice.
+- **Up to date:** a widget is redrawn when an alert arrives or is read, when the connection changes, and every half hour. A connection that is gone for less than two minutes is not mentioned, because the server ends each one every few minutes.
+- **Quiet hours** are asked from the server at most every half hour, when the widget is placed, and after the app's own setting changes. A change made on another device can take that long to appear.
+- **Large text:** the words follow the phone's text size up to a limit, because a widget cannot grow. The picture then makes room.
+
+They use Android's own widget service (RemoteViews) and no extra library. `tests/android/check_release.py` refuses a release without one to five widgets.
+
 ## Signing in
 
 1. The person types the server's address and taps **Sign In with Identity**.
@@ -72,7 +89,7 @@ The payload can be any JSON object. The app understands these fields:
 | `body` | The message. `message` also works |
 | `level` | `info`, `warning` or `critical`. It changes the icon and color. A `critical` alert also slides over the screen and vibrates longer, in a category of its own that people can change or silence |
 
-Other fields are listed under Details when the alert is open. Without a title, the notification shows the source's name.
+Other fields are listed under Details when the alert is open. `happened` says when it happened, as `2026-12-24 19:53 UTC` or `2026-12-24T13:53:00-06:00`. The app shows it in the phone's own time, and leaves it out when it is practically the time of arrival. A short zone name such as CST counts only when the phone uses the same one, because it is not unique. Without a title, the notification shows the source's name.
 
 ## Privacy and security
 
@@ -81,7 +98,7 @@ Other fields are listed under Details when the alert is open. Without a title, t
 - A locked phone shows "New alert" when the person hides sensitive content.
 - The app never follows redirects, so tokens only go to the configured server and its issuer. Every Identity address must belong to that one issuer.
 - A dishonest server could name the real Identity and then misuse the token it receives until it expires. Only connect to a server you trust.
-- Quiet hours are kept by the server and count for all of the person's devices. The phone stores none of it.
+- Quiet hours are kept by the server and count for all of the person's devices. For its widget, the phone remembers the times it last heard, until sign-out.
 - The phone keeps the newest 5,000 alerts. The server keeps the rest.
 
 **Known gap:** an alert deleted elsewhere stays on this phone until sign-out, because the server has no list of deletions yet.
