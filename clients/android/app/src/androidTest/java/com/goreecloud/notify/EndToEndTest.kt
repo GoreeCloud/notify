@@ -159,7 +159,18 @@ class EndToEndTest {
 
     /** Fills in Identity's own page in the browser. Skipped when the browser is still signed in. */
     private fun passwordPage() {
-        waitFor("Identity's page or the app", 60) { true.takeIf { app.state.value == ReceiverState.Connected || device.hasObject(By.res("password")) } }
+        // Now and then the test tool sees nothing inside the browser, although the page is there. Coming
+        // back to it, as a person does from another app, makes the browser describe the page again.
+        fun ready() = app.state.value == ReceiverState.Connected || device.hasObject(By.res("password"))
+        for (turn in 1..3) {
+            val end = System.currentTimeMillis() + 20_000
+            while (!ready() && System.currentTimeMillis() < end) Thread.sleep(200)
+            if (ready() || !device.hasObject(By.pkg("com.android.chrome"))) break
+            device.pressHome()
+            Thread.sleep(1_000)
+            launch()
+        }
+        waitFor("Identity's page or the app", 60) { true.takeIf { ready() } }
         if (app.state.value == ReceiverState.Connected) return
         shot("identity")
         device.findObject(By.res("username"))?.takeIf { it.isEnabled && it.className.endsWith("EditText") }?.text = "alex"

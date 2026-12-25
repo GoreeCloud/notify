@@ -150,6 +150,8 @@ class Faces(private val context: Context) {
             if (face.action != null && shape == Shape.Wide) views.setViewVisibility(R.id.text, View.GONE)
             size(views, R.id.action, 16f, 22f)
         } else if (largeText) slimWords(views)
+        // One line, in half the width.
+        else if (shape == Shape.Small) size(views, R.id.text, 14f, 15.5f)
         if (face.action != null && (shape == Shape.Wide || shape == Shape.Tall)) {
             views.setViewVisibility(R.id.action, View.VISIBLE)
             views.setTextViewText(R.id.action, face.action)
@@ -256,6 +258,9 @@ class Faces(private val context: Context) {
             views.setViewVisibility(R.id.note, View.GONE)
             size(views, R.id.title, 18f, 22f)
             size(views, R.id.time, 14f, 19f)
+        } else {
+            size(views, R.id.title, 18f, 19.5f)
+            size(views, R.id.note, 14f, 15.5f)
         }
         views.setOnClickPendingIntent(android.R.id.background, MainActivity.opening(context, stored.alert.id.toString()))
         return views
@@ -350,8 +355,9 @@ class Faces(private val context: Context) {
         }
         if (largeText && shape == Shape.Small) {
             size(views, R.id.title, 22f, if (room.width < 290) 20f else 34f)
-            size(views, R.id.low, 14f, if (room.width < 290) 16f else 26f)
-        } else if (largeText && shape == Shape.Slim) slimWords(views)
+            size(views, R.id.low, 14f, if (room.width < 290) 15f else 26f)
+        } else if (shape == Shape.Small) size(views, R.id.low, 14f, 15f)
+        else if (largeText && shape == Shape.Slim) slimWords(views)
         views.setOnClickPendingIntent(android.R.id.background, MainActivity.opening(context, null))
         return views
     }

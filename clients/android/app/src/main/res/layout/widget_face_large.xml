@@ -6,7 +6,7 @@
         <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textSize="24sp" android:textColor="@color/widget_quiet_ink" android:textStyle="bold" android:letterSpacing="-0.015"
             android:maxLines="2" android:ellipsize="end" />
-        <TextView android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content"
+        <TextView android:id="@+id/text" android:breakStrategy="balanced" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textSize="15sp" android:textColor="@color/widget_quiet_ink"
             android:maxLines="3" android:ellipsize="end" />
     </LinearLayout>
