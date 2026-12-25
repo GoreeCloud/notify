@@ -1,8 +1,5 @@
 package com.goreecloud.notify.ui
 
-import android.content.Intent
-import android.provider.Settings
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,12 +9,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -43,13 +36,10 @@ import com.goreecloud.notify.net.NotifyApi
 import com.goreecloud.notify.net.Refusal
 import com.goreecloud.notify.net.RefusedException
 import com.goreecloud.notify.net.Source
-import com.goreecloud.notify.receive.ReceiverService
 import com.goreecloud.ui.material3.GoreeButtonVariant
 import com.goreecloud.ui.material3.GoreeExpressiveButton
 import com.goreecloud.ui.material3.GoreeExpressiveSwitch
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal fun NotifyApp.server(): NotifyApi = api() ?: throw RefusedException(Refusal.SignedOut)
 
@@ -181,65 +171,7 @@ fun DevicesScreen(app: NotifyApp) {
 }
 
 @Composable
-fun SettingsScreen(app: NotifyApp, onLeave: (Boolean) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var receiving by remember { mutableStateOf(!app.session.paused) }
-    var name by remember { mutableStateOf(app.session.deviceName) }
-    var saved by remember { mutableStateOf(app.session.deviceName) }
-    var problem by remember { mutableStateOf<Int?>(null) }
-    var leaving by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenTitle(stringResource(R.string.settings))
-        GoreeExpressiveSwitch(stringResource(R.string.receive_alerts), receiving, {
-            receiving = it
-            app.session.setPaused(!it)
-            app.widgets.ask()
-            if (it) ReceiverService.start(app) else ReceiverService.stop(app)
-        })
-        Text(
-            stringResource(R.string.notification_settings),
-            Modifier.fillMaxWidth().clickable {
-                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-            }.heightIn(min = 48.dp).padding(vertical = 12.dp),
-        )
-        QuietHoursSetting(app)
-        OutlinedTextField(
-            name, { name = it.take(60) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.device_name)) },
-            isError = problem != null, supportingText = problem?.let { { Text(stringResource(it)) } },
-        )
-        if (name.isNotBlank() && name.trim() != saved) GoreeExpressiveButton(stringResource(R.string.rename), {
-            scope.launch {
-                val device = app.session.device ?: return@launch
-                val wanted = name.trim()
-                when (val answer = ask { app.server().register(device, wanted) }) {
-                    is Loaded.Failed -> problem = answer.message
-                    else -> { app.session.setDeviceName(wanted); saved = wanted; name = wanted; problem = null }
-                }
-            }
-        }, variant = GoreeButtonVariant.Tonal)
-        Column(Modifier.padding(vertical = 4.dp)) {
-            Text(stringResource(R.string.server), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(app.session.server?.url.orEmpty(), style = MaterialTheme.typography.bodyLarge)
-        }
-        app.session.account?.let { account ->
-            Column(Modifier.padding(vertical = 4.dp)) {
-                Text(stringResource(R.string.account), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(account, style = MaterialTheme.typography.bodyLarge)
-            }
-        }
-        GoreeExpressiveButton(stringResource(R.string.sign_out), { leaving = true }, variant = GoreeButtonVariant.Outline, enabled = !busy)
-    }
-    if (leaving) Confirm(stringResource(R.string.sign_out_title), stringResource(R.string.sign_out_text), stringResource(R.string.sign_out), { leaving = false }) {
-        leaving = false
-        busy = true
-        scope.launch { onLeave(withContext(Dispatchers.IO) { app.signOut() }) }
-    }
-}
-
-@Composable
-private fun Confirm(title: String, text: String, action: String, onCancel: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
+internal fun Confirm(title: String, text: String, action: String, onCancel: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
     onDismissRequest = onCancel, title = { Text(title) }, text = { Text(text) },
     confirmButton = { GoreeExpressiveButton(action, onConfirm, variant = GoreeButtonVariant.Destructive) },
     dismissButton = { GoreeExpressiveButton(stringResource(R.string.cancel), onCancel, variant = GoreeButtonVariant.Quiet) },

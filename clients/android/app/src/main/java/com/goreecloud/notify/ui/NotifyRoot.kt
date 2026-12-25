@@ -31,6 +31,7 @@ fun NotifyRoot(app: NotifyApp, opened: UUID?, onOpen: (UUID?) -> Unit) {
     val sessions = people + left
     val active = remember(sessions) { app.session.active }
     var page by rememberSaveable { mutableStateOf("inbox") }
+    var inside by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var notice by remember { mutableStateOf<Int?>(null) }
     // Lets interface tests find fields without depending on translated text.
     Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
@@ -43,6 +44,11 @@ fun NotifyRoot(app: NotifyApp, opened: UUID?, onOpen: (UUID?) -> Unit) {
         if (opened != null) {
             AlertScreen(app, opened, onSources = { onOpen(null); page = "sources" }) { onOpen(null) }
             return@Surface
+        }
+        when (inside) {
+            SettingsPage.Ai -> { AiPage(app) { inside = null }; return@Surface }
+            SettingsPage.Screenshots -> { ScreenshotsPage(app) { inside = null }; return@Surface }
+            null -> Unit
         }
         val leave: (Boolean) -> Unit = { told ->
             notice = if (told) null else R.string.sign_out_untold
@@ -62,7 +68,7 @@ fun NotifyRoot(app: NotifyApp, opened: UUID?, onOpen: (UUID?) -> Unit) {
             when (page) {
                 "sources" -> SourcesScreen(app)
                 "devices" -> DevicesScreen(app)
-                "settings" -> SettingsScreen(app, leave)
+                "settings" -> SettingsScreen(app, { inside = it }, leave)
                 else -> InboxScreen(app, onOpen, onSources = { page = "sources" }, onLeave = leave)
             }
         }

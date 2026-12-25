@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberTimePickerState
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -37,7 +39,6 @@ import com.goreecloud.notify.R
 import com.goreecloud.notify.net.QuietHours
 import com.goreecloud.ui.material3.GoreeButtonVariant
 import com.goreecloud.ui.material3.GoreeExpressiveButton
-import com.goreecloud.ui.material3.GoreeExpressiveSwitch
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.ZoneId
@@ -56,16 +57,18 @@ private fun clock(context: Context, time: LocalTime): String = DateFormat.getTim
  * all of the person's devices. The screen changes only once the server has recorded the choice.
  */
 @Composable
-fun QuietHoursSetting(app: NotifyApp) {
+fun QuietHoursSetting(app: NotifyApp, offline: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var attempt by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Loaded<QuietHours?>>(Loaded.Loading) }
     var problem by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
     // True for the beginning, false for the end.
     var picking by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(attempt) { loaded = ask { app.server().quietHours() } }
+    // Asked again when the connection is back, because another device may have changed the times.
+    LaunchedEffect(attempt, offline) { if (!offline) loaded = ask { app.server().quietHours() } }
     LaunchedEffect(loaded) { (loaded as? Loaded.Ready)?.let { app.widgets.heard(it.value) } }
 
     fun save(hours: QuietHours?) {
@@ -83,38 +86,50 @@ fun QuietHoursSetting(app: NotifyApp) {
     }
 
     val now = loaded
+    val ready = now is Loaded.Ready && !offline
     val hours = (now as? Loaded.Ready)?.value
-    Column {
-        GoreeExpressiveSwitch(
-            stringResource(R.string.quiet_hours), hours != null,
-            { save(if (it) QuietHours(LocalTime.of(22, 0), LocalTime.of(7, 0), zoneName()) else null) },
-            enabled = now is Loaded.Ready && !saving,
-        )
-        Text(
-            stringResource(if (hours == null) R.string.quiet_hours_help else R.string.quiet_hours_on_help), Modifier.padding(bottom = 4.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        val message = problem ?: (now as? Loaded.Failed)?.message
-        if (message != null) {
-            Text(
-                stringResource(message), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
-            )
-            if (now is Loaded.Failed) GoreeExpressiveButton(stringResource(R.string.retry), { loaded = Loaded.Loading; attempt++ }, variant = GoreeButtonVariant.Quiet)
-        }
-        if (hours != null) {
-            Time(R.string.quiet_hours_from, clock(context, hours.start), !saving) { picking = true }
-            Time(R.string.quiet_hours_until, clock(context, hours.end), !saving) { picking = false }
-            // Someone who travels keeps the old times until they decide otherwise.
-            if (hours.timeZone != zoneName()) {
-                Text(
-                    stringResource(R.string.quiet_hours_zone, hours.timeZone, zoneName()), Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                GoreeExpressiveButton(stringResource(R.string.quiet_hours_use_zone), { save(hours.copy(timeZone = zoneName())) }, variant = GoreeButtonVariant.Quiet, enabled = !saving)
-            }
-        }
+    val name = stringResource(R.string.quiet_hours)
+    val detail = when {
+        offline -> stringResource(R.string.quiet_hours_offline)
+        now is Loaded.Loading -> stringResource(R.string.widget_loading)
+        hours != null -> stringResource(R.string.widget_quiet_times, clock(context, hours.start), clock(context, hours.end))
+        now is Loaded.Ready -> stringResource(R.string.widget_quiet_any_time)
+        else -> null
     }
+    SettingRow(
+        R.drawable.gc_keyline_rounded_stroke_moon, name,
+        if (ready && hours != null) Modifier.clickable(!saving, stringResource(R.string.quiet_hours_change), Role.Button) { choosing = true } else Modifier,
+        detail, if (ready && hours != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        if (ready) Switch(
+            hours != null, { save(if (it) QuietHours(LocalTime.of(22, 0), LocalTime.of(7, 0), zoneName()) else null) },
+            Modifier.semantics { contentDescription = name }, enabled = !saving,
+        )
+    }
+    val message = problem ?: (now as? Loaded.Failed)?.message
+    if (message != null && !offline) {
+        Text(
+            stringResource(message), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+        )
+        if (now is Loaded.Failed) GoreeExpressiveButton(stringResource(R.string.retry), { loaded = Loaded.Loading; attempt++ }, variant = GoreeButtonVariant.Quiet)
+    }
+    // Someone who travels keeps the old times until they decide otherwise.
+    if (ready && hours != null && hours.timeZone != zoneName()) {
+        Text(stringResource(R.string.quiet_hours_zone, hours.timeZone, zoneName()), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
+        GoreeExpressiveButton(stringResource(R.string.quiet_hours_use_zone), { save(hours.copy(timeZone = zoneName())) }, variant = GoreeButtonVariant.Quiet, enabled = !saving)
+    }
+    if (choosing && hours != null) AlertDialog(
+        onDismissRequest = { choosing = false }, title = { Text(name) },
+        text = {
+            Column {
+                Text(stringResource(R.string.quiet_hours_on_help), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                Time(R.string.quiet_hours_from, clock(context, hours.start), !saving) { picking = true }
+                Time(R.string.quiet_hours_until, clock(context, hours.end), !saving) { picking = false }
+            }
+        },
+        confirmButton = { GoreeExpressiveButton(stringResource(R.string.done), { choosing = false }) },
+    )
     val start = picking
     if (hours != null && start != null) TimeDialog(
         if (start) R.string.quiet_hours_from else R.string.quiet_hours_until, if (start) hours.start else hours.end, if (start) hours.end else hours.start,
