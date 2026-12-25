@@ -238,7 +238,10 @@ class EndToEndTest {
                 see(By.res("allow-notifications"), "the way to the settings").click()
                 waitFor("Android's settings") { true.takeIf { !device.hasObject(By.pkg(app.packageName)) } }
                 shell("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
-                launch()
+                waitFor("back in the app") {
+                    device.pressBack()
+                    true.takeIf { device.wait(Until.hasObject(By.pkg(app.packageName)), 2_000) }
+                }
             }
             waitFor("notifications allowed") { true.takeIf { manager.areNotificationsEnabled() } }
         }

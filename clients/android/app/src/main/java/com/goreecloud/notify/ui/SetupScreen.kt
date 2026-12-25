@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -134,8 +135,8 @@ fun SetupGuide(app: NotifyApp, step: Int, onStep: (Int) -> Unit, notice: Int?, o
 }
 
 /**
- * One page: a picture that fills the top without an edge, the words, and what to do at the bottom. It
- * scrolls when the words are large or the keyboard is open. [share] is the picture's part of the height, or null when
+ * One page: a picture that fills the top without an edge, the words, and what to do at the bottom.
+ * [share] is the picture's part of the height, or null when
  * the top is only as high as what is in it.
  */
 @Composable
@@ -144,19 +145,35 @@ private fun Page(
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     // Large words need the room more than the picture does.
     val high = share?.let { maxHeight * it * (if (LocalDensity.current.fontScale > 1.3f) 0.72f else 1f) }
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-        val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), Arrangement.SpaceBetween) {
-            Column(Modifier.fillMaxWidth()) {
-                // The color reaches under the status bar. What stands on it does not.
-                Column(Modifier.fillMaxWidth().background(ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).then(if (high != null) Modifier.height(high) else Modifier), content = top)
-                Column(Modifier.windowInsetsPadding(sides).align(Alignment.CenterHorizontally).widthIn(max = 480.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp), content = words)
-            }
+    // The button stays in sight under a long list. Very large words, and a very low window, need all the room to scroll.
+    val fixed = LocalDensity.current.fontScale <= 1.3f && maxHeight >= 560.dp
+    val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    val picture: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            // The color reaches under the status bar. What stands on it does not.
+            Column(Modifier.fillMaxWidth().background(ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).then(if (high != null) Modifier.height(high) else Modifier), content = top)
+            Column(Modifier.windowInsetsPadding(sides).align(Alignment.CenterHorizontally).widthIn(max = 480.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp), content = words)
+        }
+    }
+    val actions: @Composable (Dp) -> Unit = { above ->
+        Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
             Column(
-                Modifier.windowInsetsPadding(sides).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).align(Alignment.CenterHorizontally)
-                    .widthIn(max = 480.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp),
+                Modifier.windowInsetsPadding(sides).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                    .widthIn(max = 480.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = above, bottom = 16.dp),
                 content = bottom,
             )
+        }
+    }
+    val scroll = rememberScrollState()
+    if (fixed) Column(Modifier.fillMaxSize().imePadding()) {
+        Box(Modifier.weight(1f).verticalScroll(scroll)) { picture() }
+        // Only while there is more below.
+        HorizontalDivider(color = if (scroll.canScrollForward) MaterialTheme.colorScheme.outlineVariant else Color.Transparent)
+        actions(12.dp)
+    } else BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight), Arrangement.SpaceBetween) {
+            picture()
+            actions(24.dp)
         }
     }
 }
