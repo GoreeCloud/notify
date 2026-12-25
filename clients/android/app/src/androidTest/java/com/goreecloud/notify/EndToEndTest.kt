@@ -145,7 +145,11 @@ class EndToEndTest {
     private fun state(state: ReceiverState, seconds: Int = 40) = waitFor("state $state", seconds) { state.takeIf { app.state.value == it } }
     private fun notice(id: UUID): StatusBarNotification? = manager.activeNotifications.firstOrNull { it.tag == id.toString() }
     private fun shell(command: String) = device.executeShellCommand(command)
-    private fun shot(name: String) = device.takeScreenshot(File(app.getExternalFilesDir(null), "$name.png"))
+    private fun shot(name: String) {
+        // The test tool can see a new page a moment before it is drawn.
+        Thread.sleep(700)
+        device.takeScreenshot(File(app.getExternalFilesDir(null), "$name.png"))
+    }
 
     /** The lowest match: a tab below its screen's title, or a dialog's button below the list. */
     private fun lowest(text: String): UiObject2 = see(text).let { device.findObjects(By.text(text)).maxBy { it.visibleBounds.top } }
@@ -592,7 +596,6 @@ class EndToEndTest {
         launch()
         tab("Settings")
         see(By.desc("From Test phone to $address. Connected"), "the connection")
-        Thread.sleep(1_000)
         shot("settings")
         rename(owner)
         aiSettings()
