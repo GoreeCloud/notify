@@ -48,7 +48,7 @@ import java.util.Calendar
 internal fun zoneName(id: String = ZoneId.systemDefault().id): String = if (id in setOf("GMT", "Z", "Zulu", "UCT", "Etc/UTC", "Etc/GMT")) "UTC" else id
 
 /** As the phone's own clock shows it, with or without AM and PM. */
-private fun clock(context: Context, time: LocalTime): String = DateFormat.getTimeFormat(context).format(
+internal fun clock(context: Context, time: LocalTime): String = DateFormat.getTimeFormat(context).format(
     Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, time.hour); set(Calendar.MINUTE, time.minute) }.time,
 )
 
@@ -150,7 +150,7 @@ private fun Time(@StringRes label: Int, value: String, enabled: Boolean, onClick
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeDialog(@StringRes title: Int, time: LocalTime, other: LocalTime, onCancel: () -> Unit, onSave: (LocalTime) -> Unit) {
+internal fun TimeDialog(@StringRes title: Int, time: LocalTime, other: LocalTime, onCancel: () -> Unit, onSave: (LocalTime) -> Unit) {
     val state = rememberTimePickerState(time.hour, time.minute, DateFormat.is24HourFormat(LocalContext.current))
     val chosen = LocalTime.of(state.hour, state.minute)
     AlertDialog(

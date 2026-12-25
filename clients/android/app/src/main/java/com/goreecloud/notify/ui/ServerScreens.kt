@@ -23,10 +23,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.goreecloud.notify.NotifyApp
 import com.goreecloud.notify.R
@@ -39,23 +42,31 @@ import com.goreecloud.notify.net.Source
 import com.goreecloud.ui.material3.GoreeButtonVariant
 import com.goreecloud.ui.material3.GoreeExpressiveButton
 import com.goreecloud.ui.material3.GoreeExpressiveSwitch
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 internal fun NotifyApp.server(): NotifyApi = api() ?: throw RefusedException(Refusal.SignedOut)
 
-@Composable
-fun SourcesScreen(app: NotifyApp) {
-    val scope = rememberCoroutineScope()
-    var attempt by remember { mutableIntStateOf(0) }
-    var loaded by remember { mutableStateOf<Loaded<List<Source>>>(Loaded.Loading) }
-    var changing by remember { mutableStateOf<Source?>(null) }
-    var problem by remember { mutableStateOf<Int?>(null) }
-    var quietHours by remember { mutableStateOf(false) }
-    LaunchedEffect(attempt) { loaded = ask { app.server().sources() } }
-    // The extra choice only means something while quiet hours are on.
-    LaunchedEffect(attempt) { quietHours = (ask { app.server().quietHours() } as? Loaded.Ready)?.value != null }
+/** The person's sources. The page and the setup guide show the same list. */
+class SourcesModel(private val app: NotifyApp) {
+    var loaded by mutableStateOf<Loaded<List<Source>>>(Loaded.Loading)
+        private set
+    var changing by mutableStateOf<Source?>(null)
+        private set
+    var problem by mutableStateOf<Int?>(null)
+        private set
 
-    fun change(source: Source, enabled: Boolean, duringQuietHours: Boolean? = null) {
+    suspend fun load() {
+        problem = null
+        loaded = ask { app.server().sources() }
+    }
+
+    suspend fun retry() {
+        loaded = Loaded.Loading
+        load()
+    }
+
+    fun change(scope: CoroutineScope, source: Source, enabled: Boolean, duringQuietHours: Boolean? = null) {
         changing = source
         problem = null
         scope.launch {
@@ -70,6 +81,27 @@ fun SourcesScreen(app: NotifyApp) {
             changing = null
         }
     }
+}
+
+@Composable
+fun rememberSources(app: NotifyApp): SourcesModel = remember(app) { SourcesModel(app) }
+
+@Composable
+fun SourcesScreen(app: NotifyApp, tips: Tips) {
+    val scope = rememberCoroutineScope()
+    val model = rememberSources(app)
+    var attempt by remember { mutableIntStateOf(0) }
+    var quietHours by remember { mutableStateOf(false) }
+    LaunchedEffect(attempt) { if (model.loaded is Loaded.Failed) model.retry() else model.load() }
+    // The extra choice only means something while quiet hours are on.
+    LaunchedEffect(attempt) { quietHours = (ask { app.server().quietHours() } as? Loaded.Ready)?.value != null }
+    val changing = model.changing
+    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    // The middle of a switch at the end of its row.
+    val middle = with(LocalDensity.current) { 26.dp.toPx() }
+    // The tip about it stands at the first of them, as long as nobody has used one.
+    val nightly = (model.loaded as? Loaded.Ready)?.value?.filter { it.enabled }.orEmpty().takeIf { on -> quietHours && on.none { it.duringQuietHours } }
+        ?.groupBy { it.publisherId }?.values?.first()?.first()
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { ScreenTitle(stringResource(R.string.sources), Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)) }
@@ -79,10 +111,10 @@ fun SourcesScreen(app: NotifyApp) {
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        problem?.let { item { Problem(it) { problem = null; attempt++ } } }
-        when (val now = loaded) {
+        model.problem?.let { item { Problem(it) { attempt++ } } }
+        when (val now = model.loaded) {
             Loaded.Loading -> item { Busy() }
-            is Loaded.Failed -> item { Problem(now.message) { loaded = Loaded.Loading; attempt++ } }
+            is Loaded.Failed -> item { Problem(now.message) { attempt++ } }
             is Loaded.Ready -> {
                 if (now.value.isEmpty()) item { Empty(stringResource(R.string.sources_empty), stringResource(R.string.sources_empty_help)) }
                 now.value.groupBy { it.publisherId }.forEach { (_, topics) ->
@@ -96,14 +128,14 @@ fun SourcesScreen(app: NotifyApp) {
                         Column(Modifier.padding(horizontal = 24.dp)) {
                             // Turning off always works, even for a source that is gone.
                             GoreeExpressiveSwitch(
-                                readableTopic(source.topic), source.enabled, { change(source, it) },
+                                readableTopic(source.topic), source.enabled, { model.change(scope, source, it) },
                                 enabled = changing == null && (source.enabled || source.canEnable),
                             )
                             // Every source has this switch, so a screen reader also hears which one it belongs to.
                             val duringQuietHours = stringResource(R.string.during_quiet_hours_named, readableTopic(source.topic))
                             if (quietHours && source.enabled) GoreeExpressiveSwitch(
-                                stringResource(R.string.during_quiet_hours), source.duringQuietHours, { change(source, true, it) },
-                                Modifier.padding(start = 24.dp).semantics { contentDescription = duringQuietHours }, enabled = changing == null,
+                                stringResource(R.string.during_quiet_hours), source.duringQuietHours, { tips.done(Tip.Night); model.change(scope, source, true, it) },
+                                Modifier.padding(start = 24.dp).then(if (source == nightly) Modifier.tipTarget(tips, Tip.Night) { if (ltr) it.right - middle else it.left + middle } else Modifier).semantics { contentDescription = duringQuietHours }, enabled = changing == null,
                             )
                             if (!source.canEnable) Text(
                                 stringResource(if (source.publisherName == null) R.string.source_unnamed else R.string.source_unavailable),

@@ -105,3 +105,6 @@ On a phone with five columns a new widget is four columns wide and a little lowe
 
 ## New settings, with AI and screenshots — 2026-12-25
 The Android settings show at the top whether alerts get from the server to the phone, and have clear rows below, following the approved drawings. The AI section lets a person connect their own GoreeCloud AI server or an OpenRouter key. Notify itself has no AI feature and sends nothing to one. A new setting decides about screenshots, screen recording and screen sharing; entering a key is protected from the start. Signing out deletes the key. The shared interface parts are updated to GoreeCloud UI `06e865c`, which also changes the bar at the bottom. Not released.
+
+## A setup guide and tips — 2026-12-25
+The Android app starts with a guide in four steps: connect and sign in, allow alerts, choose sources, and quiet hours. It continues where the person left it, says at the end what is really set up, and can be opened again from the settings without changing anything by itself. Three tips light up the real control they are about and end when it is used. Phones that are already signed in keep going without the guide. Built from drawings that the founder approved. Not released.

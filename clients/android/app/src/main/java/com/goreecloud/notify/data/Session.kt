@@ -41,6 +41,12 @@ class Session(context: Context, name: String = "session") : GrantStore {
     /** Somebody signed out on this phone, so the next sign-in asks who it is. */
     val leftHere: Boolean get() = prefs.getBoolean("left", false)
 
+    /** The step of the setup guide that the person has reached. [SETUP_DONE] also for everyone who signed in before there was a guide. */
+    val setupStep: Int get() = prefs.getInt("setup", SETUP_DONE)
+
+    /** The tips that this person has read, used or refused. */
+    val tipsSeen: Set<String> get() = prefs.getStringSet("tips", null).orEmpty().toSet()
+
     /** For display only. */
     val account: String? get() = prefs.getString("account", null)
 
@@ -54,7 +60,7 @@ class Session(context: Context, name: String = "session") : GrantStore {
 
     fun begin(server: ServerAddress, deviceName: String, grant: Grant) {
         prefs.edit().clear().putString("server", server.url).putString("device", UUID.randomUUID().toString())
-            .putString("deviceName", deviceName).commit()
+            .putString("deviceName", deviceName).putInt("setup", SETUP_AFTER_SIGN_IN).commit()
         resume(grant)
     }
 
@@ -67,9 +73,19 @@ class Session(context: Context, name: String = "session") : GrantStore {
     fun setPaused(paused: Boolean) = prefs.edit().putBoolean("paused", paused).apply()
     fun setDeviceName(name: String) = prefs.edit().putString("deviceName", name).apply()
 
+    fun setSetupStep(step: Int) = prefs.edit().putInt("setup", step).apply()
+    fun setTipsSeen(tips: Set<String>) = prefs.edit().putStringSet("tips", tips).apply()
+
     fun end() {
         prefs.edit().clear().putBoolean("left", true).commit()
         secret.forget()
+    }
+
+    companion object {
+        const val SETUP_DONE = -1
+
+        /** Signing in is the first step of the guide. This is the next one. */
+        const val SETUP_AFTER_SIGN_IN = 2
     }
 
     private fun <T> open(name: String, read: (JSONObject) -> T): T? = try {

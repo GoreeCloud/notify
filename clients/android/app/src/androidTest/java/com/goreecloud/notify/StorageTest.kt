@@ -33,10 +33,34 @@ class StorageTest {
         session.end()
     }
 
+    private fun grant() = Grant(
+        Identity("https://id.example.org", "https://id.example.org/a", "https://id.example.org/t", "https://id.example.org/r", "https://id.example.org/c"), "person-1", "alex", "access", 5, "refresh",
+    )
+
     private fun alert(sequence: Long) = Alert(
         UUID.randomUUID(), sequence, "alerts/door", JSONObject().put("title", "Tür ☂ '; DROP TABLE alert"),
         Instant.ofEpochMilli(1_766_000_000_123), UUID.randomUUID(), null,
     )
+
+    @Test fun theGuideAndTheTipsBelongToOnePerson() {
+        val prefs = context.getSharedPreferences("session-test", Context.MODE_PRIVATE)
+        assertEquals(Session.SETUP_DONE, session.setupStep)
+        fun signIn() = session.begin(ServerAddress.parse("notify.example.org")!!, "Phone", grant())
+        signIn()
+        assertEquals("signing in is the first step", Session.SETUP_AFTER_SIGN_IN, session.setupStep)
+        session.setSetupStep(4)
+        session.setTipsSeen(setOf("Open"))
+        assertEquals("a new start continues there", 4 to setOf("Open"), Session(context, "session-test").run { setupStep to tipsSeen })
+        session.resume(grant())
+        assertEquals("the same person again", 4 to setOf("Open"), session.setupStep to session.tipsSeen)
+        // As an older version left it.
+        prefs.edit().remove("setup").remove("tips").commit()
+        assertTrue(session.active)
+        assertEquals("whoever was signed in before there was a guide does not get it", Session.SETUP_DONE to emptySet<String>(), session.setupStep to session.tipsSeen)
+        session.setTipsSeen(setOf("Open"))
+        signIn()
+        assertEquals("somebody else starts over", Session.SETUP_AFTER_SIGN_IN to emptySet<String>(), session.setupStep to session.tipsSeen)
+    }
 
     @Test fun keepsAnAlertOnceAndRemembersThatItWasAnnounced() {
         val alert = alert(5)

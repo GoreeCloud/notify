@@ -1,16 +1,8 @@
 package com.goreecloud.notify.ui
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.content.Intent
-import android.os.Build
-import android.os.PowerManager
-import android.provider.Settings
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +41,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +51,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -73,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.goreecloud.notify.NotifyApp
 import com.goreecloud.notify.R
@@ -100,7 +91,7 @@ import kotlinx.coroutines.withContext
 
 /** The inbox is a timeline: the time on the left, a line through the day, and what happened on the right. */
 @Composable
-fun InboxScreen(app: NotifyApp, onOpen: (UUID) -> Unit, onSources: () -> Unit, onLeave: (Boolean) -> Unit) {
+fun InboxScreen(app: NotifyApp, tips: Tips, onOpen: (UUID) -> Unit, onSources: () -> Unit, onLeave: (Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     val state by app.state.collectAsState()
     val changes by app.alerts.changes.collectAsState()
@@ -125,19 +116,20 @@ fun InboxScreen(app: NotifyApp, onOpen: (UUID) -> Unit, onSources: () -> Unit, o
                     StateLine(state, unread)
                 }
                 if (unread > 0) IconButton({
+                    tips.done(Tip.ReadAll)
                     scope.launch(Dispatchers.IO) { app.alerts.markAllRead(); shown.forEach { app.announcer.dismiss(it.alert.id.toString()) } }
-                }, Modifier.size(48.dp)) {
+                }, Modifier.size(48.dp).then(if (unread > 1 && !state.needsPerson) Modifier.tipTarget(tips, Tip.ReadAll) { it.center.x } else Modifier)) {
                     Glyph(R.drawable.notify_all_read, MaterialTheme.colorScheme.primary, stringResource(R.string.mark_all_read))
                 }
             }
         }
         if (state.needsPerson) item("stopped") { Stopped(app, state, onLeave) }
-        item("permissions") { Permissions() }
+        item("permissions") { PermissionNotes() }
         if (shown.isEmpty() && !state.needsPerson) item("empty") { AllQuiet(onSources) }
         days.forEach { day ->
             item("day ${day.date}") { DayTitle(day.date, today) }
             itemsIndexed(day.alerts, { _, it -> it.alert.id.toString() }) { place, stored ->
-                Moment(stored, first = place == 0, last = place == day.alerts.lastIndex) { onOpen(stored.alert.id) }
+                Moment(stored, first = place == 0, last = place == day.alerts.lastIndex, tips.takeIf { place == 0 && day === days.first() && !state.needsPerson }) { onOpen(stored.alert.id) }
             }
         }
     }
@@ -210,36 +202,13 @@ private fun AllQuiet(onSources: () -> Unit) = Column(
 }
 
 /** The two things that make alerts late or silent on Android, shown only while they apply. */
-@SuppressLint("BatteryLife")
 @Composable
-private fun Permissions() {
-    val context = LocalContext.current
-    val notifications = context.getSystemService(android.app.NotificationManager::class.java)
-    val power = context.getSystemService(PowerManager::class.java)
-    var allowed by remember { mutableStateOf(true) }
-    var unrestricted by remember { mutableStateOf(true) }
-    var asked by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(asked) {
-        allowed = notifications.areNotificationsEnabled()
-        unrestricted = power.isIgnoringBatteryOptimizations(context.packageName)
-        onPauseOrDispose {}
-    }
-    val settings = {
-        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-    }
-    // Android stops showing its question after two refusals. Then only its settings page helps.
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        asked++
-        if (!granted) settings()
-    }
-    if (allowed && unrestricted) return
+private fun PermissionNotes() {
+    val now = rememberPermissions(thenSettings = true)
+    if (now.notifications && now.asleep) return
     Column(Modifier.padding(top = 12.dp)) {
-        if (!allowed) Attention(stringResource(R.string.allow_notifications), stringResource(R.string.allow_notifications_action)) {
-            if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else settings()
-        }
-        if (!unrestricted) Attention(stringResource(R.string.allow_background), stringResource(R.string.allow_background_action)) {
-            context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri()))
-        }
+        if (!now.notifications) Attention(stringResource(R.string.allow_notifications), stringResource(R.string.allow_notifications_action), now.allowNotifications)
+        if (!now.asleep) Attention(stringResource(R.string.allow_background), stringResource(R.string.allow_background_action), now.allowAsleep)
     }
 }
 
@@ -261,7 +230,7 @@ private fun DayTitle(date: LocalDate, today: LocalDate) {
 
 /** One alert on the line. With very large text the time moves above the source, so that the words keep their room. */
 @Composable
-private fun Moment(stored: StoredAlert, first: Boolean, last: Boolean, onClick: () -> Unit) {
+private fun Moment(stored: StoredAlert, first: Boolean, last: Boolean, tips: Tips?, onClick: () -> Unit) {
     val alert = stored.alert
     val text = remember(alert) { AlertText.of(alert) }
     val look = look(text.level)
@@ -276,8 +245,10 @@ private fun Moment(stored: StoredAlert, first: Boolean, last: Boolean, onClick: 
     val gap = 10.dp
     val center = start + clockWidth + (if (beside) gap else 0.dp) + NODE / 2
     val rail = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+    val node = with(LocalDensity.current) { center.toPx() }
+    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).drawBehind {
+        Modifier.fillMaxWidth().then(if (tips != null) Modifier.tipTarget(tips, Tip.Open) { if (ltr) it.left + node else it.right - node } else Modifier).clickable(onClick = onClick).drawBehind {
             val x = if (layoutDirection == LayoutDirection.Ltr) center.toPx() else size.width - center.toPx()
             // A day with one alert needs no line.
             if (!first || !last) drawLine(rail, Offset(x, if (first) (NODE / 2).toPx() else 0f), Offset(x, size.height - if (last) SPACE.toPx() else 0f), 2.dp.toPx())

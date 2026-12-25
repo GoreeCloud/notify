@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Notify</string>
-    <string name="tagline">Every important event. One trusted place.</string>
+    <string name="tagline">Every important event.\nOne trusted place.</string>
     <string name="unnamed_source">Unnamed source</string>
     <string name="hidden_alert">New alert</string>
 
@@ -22,8 +22,74 @@
     <string name="server_address_error">Enter an https address without a user name or question mark.</string>
     <string name="device_name">Name of this phone</string>
     <string name="device_name_help">You see it in the list of devices.</string>
-    <string name="sign_in">Sign In with Identity</string>
-    <string name="sign_in_help">You sign in on your own Identity page in the browser. Notify never sees your password.</string>
+    <string name="sign_in">Sign in with Identity</string>
+    <string name="sign_in_help">You sign in on your own Identity page. Notify never sees your password.</string>
+    <string name="setup_welcome_text">Alerts from your own servers, on this phone. Have your server\'s address ready.</string>
+    <string name="setup_start">Set up Notify</string>
+    <string name="setup_progress">Step %1$d of 4, %2$s</string>
+    <string name="setup_count">%1$d of 4</string>
+    <string name="setup_connect">Connect</string>
+    <string name="setup_allow">Allow</string>
+    <string name="setup_choose">Choose</string>
+    <string name="setup_unreachable">Can\'t reach your server. Check the address, and that this phone is on the right network.</string>
+    <string name="setup_connected">You are connected</string>
+    <string name="setup_other_server">To use another server, sign out first.</string>
+    <string name="setup_continue">Continue</string>
+    <string name="setup_skip">Skip</string>
+    <string name="setup_allow_title">Let alerts reach you</string>
+    <string name="setup_allow_text">Android holds these back until you allow them.</string>
+    <string name="setup_refused_title">You won\'t hear alerts yet</string>
+    <string name="setup_refused_text">They still collect in your inbox. Turn notifications on in Android\'s settings.</string>
+    <string name="setup_continue_anyway">Continue anyway</string>
+    <string name="setup_notifications">Notifications</string>
+    <string name="setup_notifications_text">So an alert can appear and make a sound.</string>
+    <string name="setup_notifications_off">Off for Notify</string>
+    <string name="setup_sleep">Work while the phone sleeps</string>
+    <string name="setup_sleep_text">Without this, alerts may be late.</string>
+    <string name="setup_allowed">Allowed</string>
+    <string name="setup_action_for">%1$s: %2$s</string>
+    <string name="setup_choose_title">What should reach this phone?</string>
+    <string name="setup_choose_text">Your choice counts for all your devices. Change it any time under Sources.</string>
+    <plurals name="setup_continue_with">
+        <item quantity="one">Continue with %1$d</item>
+        <item quantity="other">Continue with %1$d</item>
+    </plurals>
+    <string name="setup_continue_without">Continue without sources</string>
+    <string name="setup_quiet_title">Quiet at night?</string>
+    <string name="setup_quiet_text">Alerts wait until morning, on all your devices. You can let important sources through later.</string>
+    <string name="setup_quiet_time">%1$s, %2$s, change</string>
+    <string name="setup_quiet_on">Turn on quiet hours</string>
+    <string name="setup_quiet_save">Save and continue</string>
+    <string name="setup_quiet_off">Turn off quiet hours</string>
+    <string name="setup_ready_title">Notify is ready</string>
+    <string name="setup_ready_connected">Connected to %1$s</string>
+    <string name="setup_ready_signed_in">Signed in to %1$s</string>
+    <plurals name="setup_ready_sources">
+        <item quantity="one">%1$d source can reach this phone</item>
+        <item quantity="other">%1$d sources can reach this phone</item>
+    </plurals>
+    <string name="setup_ready_no_sources">No source can reach this phone yet</string>
+    <string name="setup_ready_quiet">Quiet from %1$s to %2$s</string>
+    <string name="setup_open_inbox">Open the inbox</string>
+
+    <string name="tip">Tip</string>
+    <string name="tip_done">Got it</string>
+    <string name="tip_stop">No more tips</string>
+    <string name="tip_open_title">Tap an alert to open it</string>
+    <string name="tip_open_text">See the full message, when it happened and who sent it. After that, it counts as read.</string>
+    <string name="tip_read_title">All seen? Clear the marks</string>
+    <string name="tip_read_text">Two checks mark everything as read. The alerts stay on your timeline.</string>
+    <string name="tip_night_title">Let this one wake you</string>
+    <string name="tip_night_text">Quiet hours hold every alert until morning, even critical ones. Turn this on for a source that can\'t wait.</string>
+
+    <string name="settings_help">Help</string>
+    <string name="setup_and_tips">Setup and tips</string>
+    <string name="setup_and_tips_text">Going through setup again changes nothing by itself. Your server, sources and quiet hours stay as they are.</string>
+    <string name="setup_again">Go through setup again</string>
+    <string name="setup_again_text">4 steps, filled in with today\'s choices</string>
+    <string name="tips_again">Show the tips again</string>
+    <string name="tips_again_text">Each one appears where it helps</string>
+
     <string name="sign_in_again">Sign in again</string>
     <string name="continue_in_browser">Continue in your browser</string>
     <string name="connecting">Connecting…</string>
