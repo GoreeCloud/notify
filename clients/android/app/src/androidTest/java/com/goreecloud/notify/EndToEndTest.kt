@@ -159,9 +159,12 @@ class EndToEndTest {
         shell("svc data $state")
     }
 
+    /** Through the shell, as a tap on the icon would. */
+    private fun tapIcon() = shell("am start -W -n ${app.packageName}/${MainActivity::class.java.name}")
+
     private fun launch() {
-        // Through the shell, as a tap on the icon would. A phone that just started can take a while.
-        shell("am start -W -n ${app.packageName}/${MainActivity::class.java.name}")
+        tapIcon()
+        // A phone that just started can take a while.
         if (!device.wait(Until.hasObject(By.pkg(app.packageName)), 60_000)) {
             shot("failure")
             throw AssertionError("The app did not open. On screen: ${device.currentPackageName}")
@@ -179,7 +182,8 @@ class EndToEndTest {
             if (ready() || !device.hasObject(By.pkg("com.android.chrome"))) break
             device.pressHome()
             Thread.sleep(1_000)
-            launch()
+            // Identity's page lies on top of the app, so the app itself may stay hidden.
+            tapIcon()
         }
         waitFor("Identity's page or the app", 60) { true.takeIf { ready() } }
         if (app.state.value == ReceiverState.Connected) return
