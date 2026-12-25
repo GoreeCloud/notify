@@ -21,6 +21,7 @@
     <string name="server_address_help">For example notify.example.org</string>
     <string name="server_address_error">Enter an https address without a user name or question mark.</string>
     <string name="device_name">Name of this phone</string>
+    <string name="device_name_help">You see it in the list of devices.</string>
     <string name="sign_in">Sign In with Identity</string>
     <string name="sign_in_help">You sign in on your own Identity page in the browser. Notify never sees your password.</string>
     <string name="sign_in_again">Sign in again</string>
@@ -34,6 +35,7 @@
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
+    <string name="done">Done</string>
     <string name="retry">Try again</string>
 
     <string name="receiver_off">Receiving is off</string>
@@ -88,7 +90,8 @@
     <string name="during_quiet_hours_named">%1$s, also during quiet hours</string>
 
     <string name="quiet_hours">Quiet hours</string>
-    <string name="quiet_hours_help">Choose a time each day when alerts wait, on all your devices.</string>
+    <string name="quiet_hours_offline">Needs a connection to change</string>
+    <string name="quiet_hours_change">change the times</string>
     <string name="quiet_hours_on_help">Alerts wait until the end, on all your devices. Under Sources you can let important ones through.</string>
     <string name="quiet_hours_from">From</string>
     <string name="quiet_hours_until">Until</string>
@@ -106,14 +109,28 @@
     <string name="remove_title">Remove %1$s?</string>
     <string name="remove_text">It stops receiving alerts. This doesn\'t sign it out. If it was lost or stolen, also end its session in GoreeCloud Identity.</string>
 
-    <string name="receive_alerts">Receive alerts on this phone</string>
-    <string name="server">Server</string>
-    <string name="account">Signed in as</string>
-    <string name="rename">Save name</string>
-    <string name="notification_settings">Sounds and notification settings</string>
+    <string name="settings_alerts">Alerts</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_connection">From %1$s to %2$s. %3$s</string>
+    <string name="settings_waiting">No connection. New alerts arrive when it is back.</string>
+    <string name="receive_alerts">Receive alerts</string>
+    <string name="sounds">Sounds</string>
+    <string name="ai">AI</string>
+    <string name="ai_off">Off</string>
+    <string name="ai_server">Your server</string>
+    <string name="ai_openrouter">OpenRouter</string>
+    <string name="screenshots">Screenshots</string>
+    <string name="screenshots_whole_app">The whole app</string>
+    <string name="screenshots_blocked">Blocked</string>
+    <string name="screenshots_until_leaving">Until you leave</string>
+    <string name="screenshots_allowed">Always allowed</string>
+    <string name="account_unnamed">Signed in</string>
+    <string name="rename">Rename</string>
+    <string name="rename_named">Rename %1$s</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out of Notify?</string>
-    <string name="sign_out_text">This removes the phone from your devices, ends its sign-in and deletes the alerts stored on it. Your inbox stays on the server.</string>
+    <string name="sign_out_text">This removes the phone from your devices, ends its sign-in and deletes the alerts and AI keys stored on it. Your inbox stays on the server.</string>
     <string name="sign_out_untold">Signed out on this phone. Not everything could be told on the server side, so check this phone under Devices and in GoreeCloud Identity.</string>
 
     <string name="error_no_browser">Signing in needs a web browser. Install one, then try again.</string>

@@ -15,8 +15,14 @@ import com.goreecloud.notify.signin.Access
 import com.goreecloud.notify.signin.IdentityClient
 import com.goreecloud.notify.signin.SignInFlow
 import com.goreecloud.notify.widget.Widgets
+import com.goreecloud.ui.material3.GoreeAi
+import com.goreecloud.ui.material3.GoreeAiProvider
+import com.goreecloud.ui.material3.GoreeScreenshots
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.net.URI
 
@@ -30,8 +36,16 @@ class NotifyApp : Application() {
     val state = MutableStateFlow(ReceiverState.Off)
     val widgets by lazy { Widgets(this) }
 
+    /** Covers every screen of the app. Entering an AI key is protected apart from it. */
+    lateinit var screenshots: GoreeScreenshots
+        private set
+    private var openAi: GoreeAi? = null
+    private val openingAi = Mutex()
+
     override fun onCreate() {
         super.onCreate()
+        // The founder chose this start on December 25, 2026: allowed as before, and entering keys blocked.
+        screenshots = GoreeScreenshots.install(this, startsBlocked = false)
         widgets.follow(MainScope())
     }
 
@@ -39,6 +53,15 @@ class NotifyApp : Application() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         widgets.ask()
+    }
+
+    /** The person's own AI connection. Opened when a screen first needs it, not at every start. */
+    suspend fun ai(): GoreeAi = openingAi.withLock { openAi ?: GoreeAi.open(this).also { openAi = it } }
+
+    /** The next person must not use, or pay with, somebody else's key. Not for the main thread. */
+    fun forgetAi() = runBlocking {
+        val ai = ai()
+        GoreeAiProvider.entries.forEach { ai.remove(it) }
     }
 
     fun api(): NotifyApi? = session.server?.let { NotifyApi(it, access::token) }
@@ -68,6 +91,7 @@ class NotifyApp : Application() {
         alerts.erase()
         announcer.clear()
         widgets.forget()
+        forgetAi()
         return told && ended
     }
 }

@@ -9,7 +9,7 @@ android {
         applicationId = "com.goreecloud.notify"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
+        versionCode = 8
         versionName = "0.1.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -22,7 +22,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17); allWarningsAsErrors.set(true) } }
 dependencies {
     implementation(project(":gc-ui-compose"))
-    implementation("androidx.activity:activity-compose:1.12.3")
+    implementation("androidx.activity:activity-compose:1.13.0")
     // Opens the sign-in page in the phone's own browser.
     implementation("androidx.browser:browser:1.10.0")
     // OpenID Connect and signature checks, Apache-2.0.

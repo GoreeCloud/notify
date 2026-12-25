@@ -84,6 +84,7 @@ class SignInFlow(private val app: NotifyApp, private val scope: CoroutineScope) 
         app.alerts.erase()
         app.announcer.clear()
         app.widgets.forget()
+        app.forgetAi()
         session.begin(server, deviceName, grant)
     }
 

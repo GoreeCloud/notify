@@ -10,7 +10,16 @@ A native Kotlin and Jetpack Compose app in `clients/android`. It receives alerts
 - **Inbox:** alerts stored on the phone, with source, level and time.
 - **Sources:** choose who may send alerts. Everything is off at first.
 - **Devices:** see and remove other devices.
-- **Settings:** pause, [quiet hours](QUIET-HOURS.md), rename, sound settings, sign out. While quiet hours are on, Sources offers which ones may still come through.
+- **Settings:** whether alerts get through, rename, pause, sounds, [quiet hours](QUIET-HOURS.md), AI, screenshots, sign out. While quiet hours are on, Sources offers which ones may still come through.
+
+## AI and screenshots
+
+- **Notify has no AI feature and sends nothing to any AI.** Settings still has the AI section that every GoreeCloud app has. There a person can connect their own GoreeCloud AI server or an OpenRouter key. It is off until they do.
+- The key or token is encrypted with a key from Android's keystore, hidden after saving, and left out of backups. Signing out deletes it, and so does another person signing in.
+- **Screenshots** are allowed at first. The person can block them for the whole app, or until they leave. Entering a key or token starts blocked and has its own choice. The setting covers screen recording and sharing too, and stays after signing out.
+- A profile section is not there yet, because GoreeCloud Identity does not keep profiles so far.
+
+Both pages come from GoreeCloud UI.
 
 ## Widgets
 

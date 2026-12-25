@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.WindowManager
 import android.widget.LinearLayout
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -35,6 +36,8 @@ import com.goreecloud.notify.widget.NotifyWidget
 import com.goreecloud.notify.widget.QuietHoursWidget
 import com.goreecloud.notify.widget.WidgetSetupActivity
 import com.goreecloud.notify.widget.exampleAlerts
+import com.goreecloud.ui.material3.GoreeAiProvider
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -70,6 +73,9 @@ class EndToEndTest {
     private companion object {
         /** Between two questions to the server, which limits how often anyone may ask. */
         const val ASKING = 1_000L
+
+        /** Made up. Looked for in everything the app stores. */
+        const val AI_TOKEN = "made-up-token-for-this-test-7c1f"
     }
 
     private fun argument(name: String): String {
@@ -228,14 +234,81 @@ class EndToEndTest {
         assertTrue(app.session.pending == null && !app.session.active)
     }
 
+    private fun rename(owner: NotifyApi) {
+        for ((before, after) in listOf("Test phone" to "Pocket phone", "Pocket phone" to "Test phone")) {
+            see(By.desc("Rename $before"), "the name").click()
+            see("You see it in the list of devices.")
+            see(By.desc("Name of this phone"), "the field").text = after
+            if (after == "Pocket phone") shot("settings-rename")
+            see("Rename").click()
+            see(By.desc("Rename $after"), "the new name")
+            assertEquals(after, owner.devices().single().name)
+        }
+    }
+
+    /** Whether Android refuses pictures of the screen now. */
+    private fun protected(): Boolean {
+        var flags = 0
+        instrumentation.runOnMainSync {
+            flags = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single().window.attributes.flags
+        }
+        return flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+    }
+
+    private fun stored(text: String): List<File> =
+        app.dataDir.walk().onFail { _, _ -> }.filter { it.isFile && String(it.readBytes(), Charsets.ISO_8859_1).contains(text) }.toList()
+
+    /** AI is off until the person connects their own, and its token cannot be photographed or read. Starts and ends on Settings. */
+    private fun aiSettings() {
+        see("AI").click()
+        see("AI is off")
+        see(By.textStartsWith("This app has no AI features yet"), "that there is no AI feature")
+        shot("settings-ai")
+        assertTrue("nothing is set beforehand", runBlocking { app.ai().access() } == null)
+        assertTrue("the page itself is not secret", !protected())
+        see("GoreeCloud AI server").click()
+        see(By.desc("Server address"), "address").text = "https://10.0.2.2:9"
+        see(By.desc("Access token"), "token").text = AI_TOKEN
+        waitFor("the entry is protected") { true.takeIf { protected() } }
+        // Nothing listens there, so the test of the connection fails. Saving is still allowed.
+        see("Test connection").click()
+        see(By.textStartsWith("No connection."), "the result")
+        see("Save and use server").click()
+        see("AI is on")
+        waitFor("pictures are allowed again") { true.takeIf { !protected() } }
+        shot("settings-ai-on")
+        assertEquals("the token opens only inside the app", AI_TOKEN, runBlocking { app.ai().access() }?.secret)
+        assertEquals("the token is stored nowhere as it is", emptyList<File>(), stored(AI_TOKEN))
+        see("Send nothing").click()
+        see("AI is off")
+        assertTrue("off sends nothing", runBlocking { app.ai().access() } == null)
+        assertEquals("kept for later", setOf(GoreeAiProvider.GoreeCloudAi), runBlocking { app.ai() }.state.saved)
+        device.pressBack()
+        see("Always allowed")
+    }
+
+    private fun screenshotSettings() {
+        see("Screenshots").click()
+        see("The whole app")
+        shot("settings-screenshots")
+        device.findObjects(By.text("Block")).minBy { it.visibleBounds.top }.click()
+        waitFor("the whole app is protected") { true.takeIf { protected() } }
+        see("Always allow").click()
+        waitFor("pictures are allowed again") { true.takeIf { !protected() } }
+        see("Passwords, PINs and keys")
+        device.pressBack()
+        see("Always allowed")
+    }
+
     /** Set on this phone, kept by the server: alerts wait, and an allowed source comes through. Starts and ends on Settings. */
     private fun quietHours(owner: NotifyApi) {
-        fun quietSwitch(on: Boolean) = waitFor("the quiet hours switch, $on") { switch("Quiet hours").takeIf { it.isEnabled && it.isChecked == on } }
+        fun quietSwitch(on: Boolean) = waitFor("the quiet hours switch, $on") { switch(By.desc("Quiet hours")).takeIf { it.isEnabled && it.isChecked == on } }
         // The screen changes only after the server has answered. So wait for the screen and ask the server
         // once, because it limits how often anyone may ask.
         quietSwitch(false).click()
         quietSwitch(true)
         assertEquals(LocalTime.of(22, 0) to LocalTime.of(7, 0), owner.quietHours()?.let { it.start to it.end })
+        see("Quiet hours").click()
         see("From").click()
         see("Save")
         fun field() = device.findObjects(By.clazz("android.widget.EditText")).firstOrNull { it.isFocused }
@@ -247,6 +320,9 @@ class EndToEndTest {
         shot("quiet-hours-time")
         see("Save").click()
         see(By.text(Pattern.compile("0?9:00.*")), "the new time")
+        shot("quiet-hours-times")
+        see("Done").click()
+        see(By.text(Pattern.compile("0?9:00.* to .*")), "the times on the settings page")
         shot("quiet-hours")
         val evening = owner.quietHours()!!
         assertTrue("$evening", evening.start.hour in setOf(9, 21) && evening.end == LocalTime.of(7, 0))
@@ -311,6 +387,18 @@ class EndToEndTest {
             see("Settings for this source")
             shot("alert-critical-dark")
             device.pressBack()
+            tab("Settings")
+            see(By.desc("Quiet hours"), "quiet hours")
+            shot("settings-dark")
+            see("AI").click()
+            see("AI is off")
+            shot("settings-ai-dark")
+            device.pressBack()
+            see("Screenshots").click()
+            see("The whole app")
+            shot("settings-screenshots-dark")
+            device.pressBack()
+            tab("Inbox")
             shell("cmd uimode night no")
             Thread.sleep(3000)
         }
@@ -327,6 +415,10 @@ class EndToEndTest {
             Thread.sleep(3000)
             see("Home Server is offline")
             shot("timeline-large-text")
+            tab("Settings")
+            see(By.desc("Quiet hours"), "quiet hours")
+            shot("settings-large-text")
+            tab("Inbox")
         } finally {
             shell("settings put system font_scale 1.0")
         }
@@ -469,8 +561,16 @@ class EndToEndTest {
         // After losing the network.
         network("disable")
         state(ReceiverState.Waiting, 90)
+        launch()
+        tab("Settings")
+        see("No connection. New alerts arrive when it is back.")
+        see("Needs a connection to change")
+        shot("settings-no-connection")
         network("enable")
         state(ReceiverState.Connected, 90)
+        waitFor("quiet hours can be changed again") { true.takeIf { switch(By.desc("Quiet hours")).isEnabled } }
+        tab("Inbox")
+        device.pressHome()
         val back = publish("Back online", "After losing the network", "critical")
         val urgent = waitFor("notification after reconnecting") { notice(back) }.notification
         val loud = manager.getNotificationChannel(urgent.channelId)
@@ -482,13 +582,18 @@ class EndToEndTest {
         // Published while receiving is off, delivered afterwards.
         launch()
         tab("Settings")
-        see("Test phone")
+        see(By.desc("From Test phone to $address. Connected"), "the connection")
         shot("settings")
-        switch("Receive alerts on this phone").click()
+        rename(owner)
+        aiSettings()
+        screenshotSettings()
+        switch("Receive alerts").click()
         state(ReceiverState.Off)
+        see("Receiving is off")
+        shot("settings-off")
         waitFor("server noticed", pause = ASKING) { true.takeIf { owner.devices().none { it.connected } } }
         val missed = publish("While paused", "Sent while this phone was not receiving")
-        switch("Receive alerts on this phone").click()
+        switch("Receive alerts").click()
         waitFor("missed alert") { notice(missed) }
         quietHours(owner)
 
@@ -553,6 +658,7 @@ class EndToEndTest {
         see("Set up again").click()
         see("Connect to your server")
         assertTrue(app.alerts.newest().isEmpty() && app.session.grant == null)
+        assertTrue("the AI key went with the sign-in", runBlocking { app.ai() }.state.saved.isEmpty())
     }
 
     /** Sets up the restart check. tests/android/e2e.sh does the rest from outside, because a test run stops the app. */
