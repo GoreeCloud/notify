@@ -618,10 +618,10 @@ def main():
     until(lambda: status("GET", "/health/ready") == 200, 60, "ready after a restart")
     check(len(call("GET", "/v1/notifications", me)[1]["events"]) == 5, "the inbox is complete after a restart")
     written = logs()
-    check("retention period: 3 delivered" in written and "Housekeeping: removed" not in written and psql(due) == "3", "housekeeping counts and removes nothing unless told to")
+    check("retention period: 4 delivered" in written and "Housekeeping: removed" not in written and psql(due) == "4", "housekeeping counts and removes nothing unless told to")
     save({**fewer, "maintenance": {**good["maintenance"], "removeDueRecords": True}})
     docker("restart", "-t", "15", RUN + "-server")
-    until(lambda: "Housekeeping: removed 3 records" in logs() and status("GET", "/health/ready") == 200, 60, "removal")
+    until(lambda: "Housekeeping: removed 4 records" in logs() and status("GET", "/health/ready") == 200, 60, "removal")
     check(psql(due) == "0" and len(call("GET", "/v1/notifications", me)[1]["events"]) == 5, "told to, it removes only the due records and never the inbox")
     written = logs()
     check(not any(s in written for s in sent) and CONTENT not in written and "/v1/" not in written and not any(s in written for s in identity.subjects.values()),

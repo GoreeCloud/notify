@@ -253,7 +253,10 @@ class EndToEndTest {
             see("You see it in the list of devices.")
             fields(1).single().text = after
             if (after == "Pocket phone") shot("settings-rename")
-            see("Rename").click()
+            // The button is off until the new name has reached it. A tap before that does nothing.
+            waitFor("Rename switched on") {
+                device.findObject(By.text("Rename"))?.takeIf { button -> generateSequence(button) { it.parent }.take(3).all { it.isEnabled } }
+            }.click()
             see(By.desc("Rename $after"), "the new name")
             assertEquals(after, owner.devices().single().name)
         }
