@@ -23,7 +23,7 @@
     <string name="device_name">Name of this phone</string>
     <string name="device_name_help">You see it in the list of devices.</string>
     <string name="sign_in">Sign in with Identity</string>
-    <string name="sign_in_help">You sign in on your own Identity page. Notify never sees your password.</string>
+    <string name="sign_in_help">You sign in on your own Identity page.\nNotify never sees your password.</string>
     <string name="setup_welcome_text">Alerts from your own servers, on this phone. Have your server\'s address ready.</string>
     <string name="setup_start">Set up Notify</string>
     <string name="setup_progress">Step %1$d of 4, %2$s</string>

@@ -214,7 +214,7 @@ class EndToEndTest {
 
     /**
      * The rest of the setup guide after signing in, with what a person may really do on the way. Leaves
-     * every source off and quiet hours off, as the checks after it expect.
+     * the front door off and quiet hours off, as the checks after it expect.
      */
     private fun finishGuide(refuse: Boolean) {
         see(By.text(Pattern.compile("Let alerts reach you|You won't hear alerts yet")), "the second step")
@@ -257,18 +257,19 @@ class EndToEndTest {
 
         see("What should reach this phone?")
         see("Stream Fixture")
-        see("Continue without sources")
+        // The test server starts with one source on, and the guide says so.
+        see("Continue with 1")
         // Leaving halfway: the app starts anew and continues at the same step.
         assertEquals(3, app.session.setupStep)
         app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         Thread.sleep(1_500)
         see("What should reach this phone?")
         switch("Alerts, front door").click()
-        see("Continue with 1")
+        see("Continue with 2")
         shot("setup-3-choose")
         assertTrue("the server knows", app.api()!!.sources().single { it.topic == "alerts/front-door" }.enabled)
         switch("Alerts, front door").click()
-        see("Continue without sources")
+        see("Continue with 1")
         next()
 
         see("Quiet at night?")
@@ -281,8 +282,8 @@ class EndToEndTest {
 
         see("Notify is ready")
         see("Connected to $address")
-        see("No source can reach this phone yet")
-        shot("setup-5-ready-empty")
+        see("1 source can reach this phone")
+        shot("setup-5-ready-skipped")
         assertEquals("skipping changes nothing", null, app.api()!!.quietHours())
         next()
         see("Inbox")
@@ -306,7 +307,7 @@ class EndToEndTest {
         shot("setup-2-allow$look")
         next()
         see("What should reach this phone?")
-        see("Continue with 1")
+        see("Continue with 2")
         shot("setup-3-choose$look")
         next()
         see("Quiet at night?")
@@ -318,7 +319,7 @@ class EndToEndTest {
         guideAgain("-again")
         next()
         see("Notify is ready")
-        see("1 source can reach this phone")
+        see("2 sources can reach this phone")
         shot("setup-5-ready")
         val hours = owner.quietHours()!!
         assertEquals("from the settings' own start", LocalTime.of(22, 0) to LocalTime.of(7, 0), hours.start to hours.end)

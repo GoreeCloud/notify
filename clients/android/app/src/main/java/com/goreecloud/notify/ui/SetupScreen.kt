@@ -206,7 +206,7 @@ private fun Title(@StringRes text: Int) = ScreenTitle(stringResource(text))
 
 @Composable
 private fun Words(@StringRes text: Int, modifier: Modifier = Modifier) =
-    Text(stringResource(text), modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+    Text(stringResource(text), modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
 
 @Composable
 private fun Trouble(@StringRes text: Int, modifier: Modifier = Modifier) = Text(
@@ -290,7 +290,7 @@ private fun Connect(app: NotifyApp, back: (() -> Unit)?) {
             supportingText = { Text(stringResource(below), Modifier.semantics { if (badAddress || wrong) liveRegion = LiveRegionMode.Polite }) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
         )
-        PhoneName(name, { name = it }, !waiting, Modifier.padding(top = 4.dp))
+        PhoneName(name, { name = it }, !waiting, Modifier.padding(top = 12.dp))
         if (failure != null && !wrong) Trouble(failure, Modifier.padding(top = 8.dp))
     }
 }
@@ -336,7 +336,7 @@ private fun Connected(app: NotifyApp, back: (() -> Unit)?, next: () -> Unit) {
             app.session.server?.url.orEmpty().removePrefix("https://"), {}, Modifier.fillMaxWidth().padding(top = 12.dp), readOnly = true, singleLine = true, shape = RoundedCornerShape(18.dp),
             label = { Text(stringResource(R.string.server_address)) }, supportingText = { Text(stringResource(R.string.setup_other_server)) },
         )
-        PhoneName(name, { name = it; problem = null }, !busy, Modifier.padding(top = 4.dp))
+        PhoneName(name, { name = it; problem = null }, !busy, Modifier.padding(top = 12.dp))
         problem?.let { Trouble(it, Modifier.padding(top = 8.dp)) }
     }
 }
@@ -370,7 +370,7 @@ private fun Permission(@StringRes name: Int, @StringRes text: Int, allowed: Bool
 ) {
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
         Text(stringResource(name), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, letterSpacing = 0.sp), fontWeight = FontWeight.SemiBold)
-        Text(stringResource(text), color = if (trouble) GoreeCloudTheme.colors.warning else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp))
+        Text(stringResource(text), color = if (trouble) GoreeCloudTheme.colors.warning else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp, letterSpacing = 0.sp))
     }
     if (allowed) Done(34, stringResource(R.string.setup_allowed)) else {
         // Two buttons say "Allow", so a screen reader also hears what for.
@@ -411,7 +411,7 @@ private fun Choose(model: SourcesModel, back: (() -> Unit)?, next: () -> Unit) {
         },
         bottom = {
             model.problem?.let { Trouble(it, Modifier.padding(bottom = 12.dp)) }
-            Text(stringResource(R.string.setup_choose_text), Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp))
+            Text(stringResource(R.string.setup_choose_text), Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp, letterSpacing = 0.sp))
             Action(if (on > 0) pluralStringResource(R.plurals.setup_continue_with, on, on) else stringResource(R.string.setup_continue_without), next, Modifier.testTag("next"), enabled = model.changing == null)
         },
     ) {

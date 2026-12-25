@@ -182,7 +182,7 @@ fun TipLayer(tips: Tips) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(stringResource(tip.title), Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(tip.text), color = Color(0xFFE4DBF8), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(tip.text), color = Color(0xFFE4DBF8), style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
                     FlowRow(Modifier.padding(top = 14.dp, bottom = 24.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(4.dp)) {
                         GoreeExpressiveButton(stringResource(R.string.tip_done), { tips.done(tip) })
                         GoreeExpressiveButton(stringResource(R.string.tip_stop), tips::stop, variant = GoreeButtonVariant.Quiet)
