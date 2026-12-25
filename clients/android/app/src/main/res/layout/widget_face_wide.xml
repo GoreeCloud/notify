@@ -8,7 +8,7 @@
         <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="34sp"
             android:textSize="26sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="15sp" android:autoSizeMaxTextSize="26sp" android:autoSizeStepGranularity="1sp" android:textColor="@color/widget_quiet_ink" android:textStyle="bold" android:letterSpacing="-0.015"
             android:maxLines="1" android:ellipsize="end" android:text="@string/widget_quiet" />
-        <TextView android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content"
+        <TextView android:id="@+id/text" android:breakStrategy="balanced" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textSize="15sp" android:textColor="@color/widget_quiet_ink"
             android:maxLines="3" android:ellipsize="end" android:text="@string/widget_quiet_help" android:layout_marginTop="2dp" android:lineSpacingExtra="1dp" />
     </LinearLayout>

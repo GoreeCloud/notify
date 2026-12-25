@@ -157,6 +157,9 @@ class WidgetGalleryTest {
         Thread.sleep(1_500)
         sheet("large", false, 2f, listOf(listOf(latest(tall)), listOf(glance(wide, details = false)), listOf(quiet(wide, on))))
         sheet("large-small", false, 2f, listOf(listOf(latest(small), glance(small, details = false)), listOf(quiet(small, on), glance(small, list = read())), listOf(glance(wide, mood = Mood.SignedOut)), listOf(latest(wide))))
+        sheet("large-slim", false, 2f, listOf(listOf(glance(slim, details = false)), listOf(glance(slim, list = read())), listOf(glance(slim, mood = Mood.NotConnected, list = read())), listOf(quiet(slim, on)), listOf(quiet(slim, off)), listOf(quiet(slim, on.copy(mood = Mood.SignedOut))), listOf(quiet(small, on.copy(reachable = false)), quiet(small, off))))
+        sheet("text-130", false, 1.3f, listOf(listOf(latest(tall, details = false)), listOf(glance(wide, details = false)), listOf(quiet(wide, on)), listOf(quiet(slim, off))))
+        sheet("text-130-small", false, 1.3f, listOf(listOf(latest(wide, details = false)), listOf(latest(small), glance(small, details = false)), listOf(quiet(small, on), quiet(small, on.copy(reachable = false))), listOf(glance(slim, details = false)), listOf(quiet(slim, on))))
         assertEquals("cut off", emptyList<String>(), problems)
     }
 }

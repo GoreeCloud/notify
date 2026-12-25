@@ -58,6 +58,13 @@ class Faces(private val context: Context) {
     /** From here on the words need the room of the pictures. */
     private val largeText get() = resources.configuration.fontScale > 1.3f
 
+    /**
+     * Follows the phone's text size up to a limit in dp. A widget cannot grow with its words, and Android
+     * before version 14 doubles headings that are large already.
+     */
+    private fun size(views: RemoteViews, id: Int, sp: Float, most: Float) =
+        views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, minOf(sp * resources.configuration.fontScale, most))
+
     fun atAGlance(facts: AlertFacts, room: Room, details: Boolean): RemoteViews {
         val away = if (facts.mood == Mood.NotConnected && facts.awaySince != null) context.getString(R.string.widget_not_connected_since, clock(facts.awaySince)) else null
         val face = stopped(facts.mood) ?: when {
@@ -136,6 +143,13 @@ class Faces(private val context: Context) {
             views.setTextColor(R.id.text, ink)
             if (!large) views.setImageViewResource(R.id.mark, face.mark.onPhone)
         }
+        if (large) {
+            size(views, R.id.title, 24f, if (shape == Shape.Small) 24f else 38f)
+            size(views, R.id.text, 15f, if (shape == Shape.Small) 19f else 26f)
+            // The button says what to do, and both do not fit.
+            if (face.action != null && shape == Shape.Wide) views.setViewVisibility(R.id.text, View.GONE)
+            size(views, R.id.action, 16f, 22f)
+        } else if (largeText) slimWords(views)
         if (face.action != null && (shape == Shape.Wide || shape == Shape.Tall)) {
             views.setViewVisibility(R.id.action, View.VISIBLE)
             views.setTextViewText(R.id.action, face.action)
@@ -177,9 +191,10 @@ class Faces(private val context: Context) {
         }
         val scale = resources.configuration.fontScale
         // How far apart two alerts stand: as in the drawing, 56 dp in the low widget and 70 in the tall one.
-        val step = if (large) (57 * scale).toInt() + 14 else if (shape == Shape.Wide) 56 else 70
-        val text = if (large) step - 14 else (41 * scale).toInt() + 5
-        val above = if (large) (42 * scale).toInt() else 50
+        val step = if (large) 97 else if (shape == Shape.Wide) 56 else 70
+        val text = if (large) 83 else (41 * scale).toInt() + 5
+        val above = if (large) 54 else 50
+        if (large) size(views, R.id.day, 18f, 30f)
         val fit = ((room.height - above - text) / step + 1).coerceIn(1, 7)
         views.removeAllViews(R.id.rows)
         facts.alerts.take(fit).forEachIndexed { place, stored ->
@@ -206,7 +221,12 @@ class Faces(private val context: Context) {
         val time = if (created.atZone(zone).toLocalDate() == day) clock(created.toEpochMilli())
         else DateUtils.formatDateTime(context, created.toEpochMilli(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR or DateUtils.FORMAT_ABBREV_ALL)
         views.setTextViewText(R.id.time, time)
-        if (!large) {
+        if (large) {
+            size(views, R.id.title, 14f, 24f)
+            size(views, R.id.time, 13f, 21f)
+        } else {
+            // Its column keeps its width, because the line of the day stands beside it.
+            size(views, R.id.time, 13f, 13.5f)
             views.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, if (text.level == AlertLevel.Info) 15f else 16f)
             views.setTextViewText(R.id.text, if (details) text.body?.replace('\n', ' ') ?: source else source)
         }
@@ -234,7 +254,8 @@ class Faces(private val context: Context) {
         views.setTextViewText(R.id.note, note)
         if (largeText) {
             views.setViewVisibility(R.id.note, View.GONE)
-            views.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, 14f)
+            size(views, R.id.title, 18f, 22f)
+            size(views, R.id.time, 14f, 19f)
         }
         views.setOnClickPendingIntent(android.R.id.background, MainActivity.opening(context, stored.alert.id.toString()))
         return views
@@ -271,7 +292,12 @@ class Faces(private val context: Context) {
         val until = hour(hours.end)
         val views = RemoteViews(
             context.packageName,
-            when (shape) { Shape.Slim -> R.layout.widget_quiet_slim; Shape.Small -> R.layout.widget_quiet_small; else -> R.layout.widget_quiet_wide },
+            when {
+                shape == Shape.Slim -> R.layout.widget_quiet_slim
+                shape == Shape.Small && largeText -> R.layout.widget_quiet_large
+                shape == Shape.Small -> R.layout.widget_quiet_small
+                else -> R.layout.widget_quiet_wide
+            },
         )
         val line = shape == Shape.Wide && night && facts.reachable && facts.wanted == null
         val here = now.atZone(zoneOf(hours.timeZone)).toLocalTime()
@@ -317,10 +343,22 @@ class Faces(private val context: Context) {
         views.setInt(R.id.quiet_switch, "setImageAlpha", if (ready) 255 else 140)
         views.setBoolean(R.id.quiet_switch, "setEnabled", ready)
         if (ready) views.setOnClickPendingIntent(R.id.quiet_switch, QuietHoursWidget.switching(context, !night))
-        // Too long for one line beside the switch, and nothing to switch.
-        if (shape == Shape.Small && !facts.reachable) views.setViewVisibility(R.id.quiet_switch, View.GONE)
+        if (shape == Shape.Small && !facts.reachable) {
+            // Nothing to switch, and the words need its place.
+            views.setViewVisibility(R.id.quiet_switch, View.GONE)
+            views.setViewPadding(R.id.low, 0, 0, 0, 0)
+        }
+        if (largeText && shape == Shape.Small) {
+            size(views, R.id.title, 22f, if (room.width < 290) 20f else 34f)
+            size(views, R.id.low, 14f, if (room.width < 290) 16f else 26f)
+        } else if (largeText && shape == Shape.Slim) slimWords(views)
         views.setOnClickPendingIntent(android.R.id.background, MainActivity.opening(context, null))
         return views
+    }
+
+    private fun slimWords(views: RemoteViews) {
+        size(views, R.id.title, 19f, 23f)
+        size(views, R.id.text, 14f, 17f)
     }
 
     private fun signInFirst(face: Face, shape: Shape): RemoteViews {
@@ -332,6 +370,7 @@ class Faces(private val context: Context) {
         views.setTextColor(R.id.text, ink)
         views.setViewVisibility(R.id.action, View.VISIBLE)
         views.setTextViewText(R.id.action, face.action)
+        if (largeText) size(views, R.id.action, 16f, 18f)
         views.setOnClickPendingIntent(R.id.action, MainActivity.opening(context, null))
         return views
     }

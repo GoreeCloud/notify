@@ -39,7 +39,8 @@ pull() {
 trap pull EXIT
 t=com.goreecloud.notify.EndToEndTest
 run storage -e class com.goreecloud.notify.StorageTest
-run gallery -e class com.goreecloud.notify.WidgetGalleryTest
+gallery=0
+run gallery -e class com.goreecloud.notify.WidgetGalleryTest || gallery=1
 run alerts -e class "$t#alertsReachThePhone"
 run prepare -e restart 1 -e class "$t#prepareRestart"
 # The test runner force-stops the app. Open it once, as a person would, then restart the phone.
@@ -66,4 +67,6 @@ for i in {1..45}; do
 done
 [[ "$shown" == 1 ]] || { echo 'FAILED no notification after a restart'; exit 1; }
 echo 'PASS an alert arrived after the restart without opening the app'
+# Everything else was still checked, so that one run shows all that is wrong.
+[[ "$gallery" == 0 ]] || { echo "FAILED widgets, see gallery.txt"; exit 1; }
 echo 'ANDROID_END_TO_END_PASSED'
