@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -131,27 +132,25 @@ fun SettingsScreen(app: NotifyApp, onPage: (SettingsPage) -> Unit, onLeave: (Boo
         SettingRow(
             R.drawable.gc_keyline_rounded_stroke_sparkles, stringResource(R.string.ai),
             Modifier.clickable(role = Role.Button) { onPage(SettingsPage.Ai) },
-        ) {
             // Empty until the phone has opened the saved choice, so that it never says something wrong.
-            Next(ai?.let {
+            value = ai?.let {
                 stringResource(when (it.state.chosen) {
                     GoreeAiProvider.GoreeCloudAi -> R.string.ai_server
                     GoreeAiProvider.OpenRouter -> R.string.ai_openrouter
                     null -> R.string.ai_off
                 })
-            })
-        }
+            },
+        ) { Next() }
         Line()
         SettingRow(
             R.drawable.gc_keyline_rounded_stroke_capture, stringResource(R.string.screenshots),
             Modifier.clickable(role = Role.Button) { onPage(SettingsPage.Screenshots) },
-        ) {
-            Next(stringResource(when (app.screenshots.choices.app) {
+            value = stringResource(when (app.screenshots.choices.app) {
                 GoreeScreenshotMode.Block -> R.string.screenshots_blocked
                 GoreeScreenshotMode.UntilLeaving -> R.string.screenshots_until_leaving
                 GoreeScreenshotMode.Always -> R.string.screenshots_allowed
-            }))
-        }
+            }),
+        ) { Next() }
 
         Section(R.string.settings_account)
         SettingRow(R.drawable.gc_keyline_rounded_stroke_user, app.session.account ?: stringResource(R.string.account_unnamed)) {
@@ -176,28 +175,32 @@ private fun Section(@StringRes title: Int) = Text(
 @Composable
 private fun Line() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-/** An icon, a name, perhaps a line about it, and on the right what it is set to. */
+/** An icon, a name, perhaps a line about it, and on the right what it is set to. With large text that moves below the name. */
 @Composable
 internal fun SettingRow(
     @DrawableRes icon: Int, name: String, modifier: Modifier = Modifier, detail: String? = null,
-    detailColor: Color = MaterialTheme.colorScheme.onSurfaceVariant, end: @Composable RowScope.() -> Unit,
+    detailColor: Color = MaterialTheme.colorScheme.onSurfaceVariant, value: String? = null, end: @Composable RowScope.() -> Unit,
 ) = Row(
     modifier.fillMaxWidth().heightIn(min = if (detail == null) 58.dp else 68.dp).padding(vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
+    val large = LocalDensity.current.fontScale > 1.3f
     Glyph(icon, MaterialTheme.colorScheme.primary)
     Column(Modifier.weight(1f)) {
         Text(name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, letterSpacing = 0.sp))
         if (detail != null) Text(detail, color = detailColor, style = MaterialTheme.typography.bodyMedium)
+        if (value != null && large) Value(value)
     }
+    if (value != null && !large) Value(value)
     end()
 }
 
 @Composable
-private fun Next(value: String? = null) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-    if (value != null) Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+private fun Value(value: String) = Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+
+@Composable
+private fun Next() =
     Icon(painterResource(R.drawable.gc_keyline_rounded_stroke_chevron_right), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-}
 
 /** This phone, its server, and whether alerts get from one to the other. */
 @Composable
