@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -43,7 +44,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -176,17 +177,19 @@ fun TipLayer(tips: Tips) {
             contentAlignment = if (below) Alignment.TopStart else Alignment.BottomStart,
         ) {
             // Always on a dark ground, so always in the dark colors.
-            GoreeCloudExpressiveTheme(customAccent = colorResource(R.color.brand), darkTheme = true) {
+            GoreeCloudExpressiveTheme(customAccent = MOONLIGHT, darkTheme = true) {
                 Column(
                     Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).widthIn(max = 480.dp)
                         .semantics { paneTitle = pane; isTraversalGroup = true; traversalIndex = -1f },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(stringResource(tip.title), Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(tip.text), color = Color(0xFFE4DBF8), style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
-                    FlowRow(Modifier.padding(top = 14.dp, bottom = 24.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(4.dp)) {
-                        GoreeExpressiveButton(stringResource(R.string.tip_done), { tips.done(tip) })
-                        GoreeExpressiveButton(stringResource(R.string.tip_stop), tips::stop, variant = GoreeButtonVariant.Quiet)
+                    Text(stringResource(tip.title), Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, color = Color.White, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp, lineHeight = 33.sp), fontWeight = FontWeight.Bold)
+                    Text(stringResource(tip.text), color = Color(0xFFE4DBF8), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 25.sp, letterSpacing = 0.sp))
+                    LargeLabels {
+                        FlowRow(Modifier.padding(top = 14.dp, bottom = 24.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(4.dp)) {
+                            GoreeExpressiveButton(stringResource(R.string.tip_done), { tips.done(tip) }, Modifier.heightIn(min = 52.dp))
+                            GoreeExpressiveButton(stringResource(R.string.tip_stop), tips::stop, Modifier.heightIn(min = 52.dp), GoreeButtonVariant.Quiet)
+                        }
                     }
                 }
             }

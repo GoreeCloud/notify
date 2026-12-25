@@ -528,12 +528,14 @@ class EndToEndTest {
         assertEquals("an alert waits in quiet hours", null, notice(waiting))
         tab("Sources")
         val allowed = By.desc("Alerts, front door, also during quiet hours")
-        // The tip points at the real switch, and using that ends it.
+        // The tip points at the real switch of the first source that is on, and using that ends it.
         see("Let this one wake you")
         shot("tip-night")
-        switch(allowed).click()
+        switch(By.desc("Alerts, device, also during quiet hours")).click()
         waitFor("the tip is gone") { true.takeIf { !device.hasObject(By.text("Let this one wake you")) } }
         assertTrue("Night" in app.session.tipsSeen)
+        waitFor("the switches work again") { true.takeIf { switch(allowed).isEnabled } }
+        switch(allowed).click()
         waitFor("the allowed source comes through", 40) { notice(waiting) }
         waitFor("choice shown") { true.takeIf { switch(allowed).isChecked } }
         shot("sources-quiet-hours")

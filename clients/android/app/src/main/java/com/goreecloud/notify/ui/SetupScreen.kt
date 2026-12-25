@@ -213,13 +213,16 @@ private fun Trouble(@StringRes text: Int, modifier: Modifier = Modifier) = Text(
     stringResource(text), modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
 )
 
-/** The shared button, as large as in the drawing. */
+/** The shared button with the larger label of the drawings. */
 @Composable
-private fun Action(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, variant: GoreeButtonVariant = GoreeButtonVariant.Primary, enabled: Boolean = true, busyLabel: String? = null) {
+internal fun LargeLabels(content: @Composable () -> Unit) {
     val type = MaterialTheme.typography
-    MaterialTheme(typography = type.copy(labelLarge = type.labelLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold))) {
-        GoreeExpressiveButton(label, onClick, modifier.fillMaxWidth().heightIn(min = if (variant == GoreeButtonVariant.Primary) 60.dp else 48.dp), variant, enabled, busyLabel)
-    }
+    MaterialTheme(typography = type.copy(labelLarge = type.labelLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)), content = content)
+}
+
+@Composable
+private fun Action(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, variant: GoreeButtonVariant = GoreeButtonVariant.Primary, enabled: Boolean = true, busyLabel: String? = null) = LargeLabels {
+    GoreeExpressiveButton(label, onClick, modifier.fillMaxWidth().heightIn(min = if (variant == GoreeButtonVariant.Primary) 60.dp else 48.dp), variant, enabled, busyLabel)
 }
 
 @Composable
@@ -570,7 +573,7 @@ private fun Ready(app: NotifyApp, sources: List<Source>?, quiet: QuietHours?, on
                     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
                 ) {
                     if (good) Done(24, null) else Mark(look(AlertLevel.Warning), 24.dp, description = null)
-                    Text(text, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp))
+                    Text(text, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = 0.sp))
                 }
             }
         }
