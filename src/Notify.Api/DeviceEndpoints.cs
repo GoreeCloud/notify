@@ -92,6 +92,15 @@ public static class DeviceEndpoints
             return Results.Json(new { confirmed = hub.Confirm(binding.Tenant, binding.Recipient, id, confirmed, number) });
         }));
 
+        // To all of the person's own devices. The words are fixed in the database, so there is nothing to send along.
+        group.MapPost("/test-alert", (HttpContext context, IStreamAuthorizer authorizer) => Run(context, authorizer, async (binding, ct) =>
+        {
+            if (!NoInput(context.Request)) return Invalid();
+            var sent = await binding.Store.SendTestAlertAsync(binding.Tenant, binding.Recipient, ct);
+            return Results.Json(new { eventId = sent.EventId, sequence = sent.Sequence, createdUtc = sent.CreatedUtc, created = sent.Created },
+                statusCode: sent.Created ? 201 : 200);
+        }, "test_alert_unavailable"));
+
         group.MapGet("/{device}/stream", (string device, HttpContext context, IStreamAuthorizer authorizer) => Run(context, authorizer, async (binding, ct) =>
         {
             if (!Id(device, out var id) || !NoInput(context.Request)) return Invalid();
@@ -105,8 +114,9 @@ public static class DeviceEndpoints
         return group;
     }
 
-    private static Task<IResult> Run(HttpContext context, IStreamAuthorizer authorizer, Func<StreamBinding, CancellationToken, Task<IResult>> action)
-        => NotifyEndpoints.WithBinding(context, authorizer, StreamOperation.UseDevices, action, "device_limit", "device_unavailable");
+    private static Task<IResult> Run(HttpContext context, IStreamAuthorizer authorizer, Func<StreamBinding, CancellationToken, Task<IResult>> action,
+        string notFound = "device_unavailable")
+        => NotifyEndpoints.WithBinding(context, authorizer, StreamOperation.UseDevices, action, "device_limit", notFound);
     private static IResult Invalid() => NotifyEndpoints.Error(400, "invalid_request");
     private static IResult Unavailable() => NotifyEndpoints.Error(404, "device_unavailable");
     private static bool Id(string? value, out Guid id) => Guid.TryParseExact(value, "D", out id) && id != Guid.Empty;

@@ -183,6 +183,26 @@ internal static class DeviceHttpFixture
         }
         await Gone(phone, "closing the app frees the connection");
 
+        // A test alert: asked for by the person, with fixed words, on the same way as every other alert.
+        const string test = Devices + "/test-alert";
+        await Expect(HttpStatusCode.Unauthorized, HttpMethod.Post, test, "anonymous test alert denied", null);
+        foreach (string who in new[] { "unknown", "publisher", "inbox" }) await Expect(HttpStatusCode.Forbidden, HttpMethod.Post, test, $"{who} test alert denied", who);
+        await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, test, "own words refused", json: """{"title":"Hello"}""");
+        await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, test + "?recipient=x", "test alert for someone else refused");
+        await Expect(HttpStatusCode.MethodNotAllowed, HttpMethod.Get, test, "reading does not send a test alert");
+        using (var stream = await Listen(phone))
+        {
+            var (code, sent) = await Call(HttpMethod.Post, test);
+            var item = await stream.NextAsync();
+            Check(code == HttpStatusCode.Created && sent.GetProperty("created").GetBoolean() && item.GetProperty("eventId").GetGuid() == sent.GetProperty("eventId").GetGuid()
+                && item.GetProperty("sequence").GetInt64() == sent.GetProperty("sequence").GetInt64() && item.GetProperty("publisher").GetProperty("name").GetString() == "Notify"
+                && item.GetProperty("payload").GetProperty("title").GetString() == "Test alert", "test alert arrives");
+            Check(await Confirm(phone, item.GetProperty("eventId").GetGuid(), item.GetProperty("generation").GetInt64()), "test alert confirmed like any other");
+            var (repeat, same) = await Call(HttpMethod.Post, test);
+            Check(repeat == HttpStatusCode.OK && !same.GetProperty("created").GetBoolean() && same.GetProperty("eventId").GetGuid() == sent.GetProperty("eventId").GetGuid(), "asking twice sends one");
+        }
+        await Gone(phone, "stream closed after the test alert");
+
         // An alert that is never confirmed ends the stream and arrives again later.
         using (var stream = await Listen(phone))
         {

@@ -21,7 +21,8 @@ pg_verifybackup COPY
 1. Stop Notify. Keep the damaged database until the end.
 2. Put the copy in an empty data folder of the same PostgreSQL major version and start it.
 3. Run `storage/postgres/after-restore.sql` as the administrator. **Do not skip this.** Phones remember the last alert number they read. Without this step they silently miss new alerts until the old number is reached again.
-4. Point Notify's settings at the restored server, run `check`, then start it.
+4. If the copy is from an older version of Notify, apply the newer files in `storage/postgres/` in order.
+5. Point Notify's settings at the restored server, run `check`, then start it.
 
 ## What an older copy undoes
 

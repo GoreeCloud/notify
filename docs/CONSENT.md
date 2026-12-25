@@ -9,6 +9,7 @@ Recipients decide which publishers may deliver to them. Consent is per publisher
 - **Revoking takes effect at once.** A revocation that commits before content is released stops that delivery, even if a worker already holds the event. Content already handed to a worker cannot be recalled.
 - **Publishers must be named.** An operator sets each publisher's display name. Consent cannot be granted to an unnamed publisher.
 - **Revoking always works,** even if the publisher has been withdrawn.
+- **One exception for Notify itself:** asking for a [test alert](DEVICES.md#test-alert) is the consent to receive it. No other source gains anything.
 - **Repeating a choice changes nothing** and keeps the original start time.
 
 Names are 1–80 characters, normalized, and unique within a tenant ignoring case and compatibility forms. Control, invisible and direction-changing characters are rejected. Look-alike letters from different alphabets are not detected, so operators must review names.

@@ -570,11 +570,18 @@ def main():
     check(code == 200 and body["quietNow"] and publish(CONTENT + " at night") == 201, "a person sets quiet hours, and an alert is published")
     time.sleep(6)  # Three times the pause between two looks at the database.
     check(len(mine.events) == before_night and call("GET", "/v1/notifications", me)[1]["events"][-1]["payload"]["body"] == CONTENT + " at night", "the phone stays quiet, and the alert is in the inbox")
+    code, body, _ = call("POST", "/v1/devices/test-alert", me)
+    until(lambda: len(mine.events) == before_night + 1, 15, "test alert during the night")
+    alert = mine.events[-1]
+    check(code == 201 and alert["eventId"] == body["eventId"] and alert["publisher"]["name"] == "Notify" and alert["payload"]["title"] == "Test alert", "a test alert comes at once, also in quiet hours")
+    check(call("POST", "/v1/devices/test-alert", me)[:2] == (200, {**body, "created": False}) and status("POST", "/v1/devices/test-alert", door) == 403 and status("POST", "/v1/devices/test-alert", me, {"body": "x"}) == 400,
+          "asking twice sends one, services may not ask, and nobody can add words")
+    call("POST", f"/v1/devices/{phone}/confirmations", me, {"eventId": alert["eventId"], "generation": alert["generation"]})
     check(status("PUT", "/v1/quiet-hours", me, {"enabled": False}) == 200, "quiet hours end")
-    until(lambda: len(mine.events) == before_night + 1, 15, "alert after the night")
+    until(lambda: len(mine.events) == before_night + 2, 15, "alert after the night")
     check(mine.events[-1]["payload"]["body"] == CONTENT + " at night", "the alert that waited arrives")
     call("POST", f"/v1/devices/{phone}/confirmations", me, {"eventId": mine.events[-1]["eventId"], "generation": mine.events[-1]["generation"]})
-    until(lambda: psql("SELECT count(*) FROM notify.outbox WHERE state='dispatched'") == "3", 10, "recorded deliveries")
+    until(lambda: psql("SELECT count(*) FROM notify.outbox WHERE state='dispatched'") == "4", 10, "recorded deliveries")
 
     # Things that go wrong.
     psql("UPDATE notify_access.worker_grant SET active=false WHERE role_name='worker'")
@@ -609,13 +616,13 @@ def main():
     psql("UPDATE notify.outbox SET finished_at=clock_timestamp()-interval '31 days' WHERE state='dispatched'")
     docker("start", RUN + "-server")
     until(lambda: status("GET", "/health/ready") == 200, 60, "ready after a restart")
-    check(len(call("GET", "/v1/notifications", me)[1]["events"]) == 4, "the inbox is complete after a restart")
+    check(len(call("GET", "/v1/notifications", me)[1]["events"]) == 5, "the inbox is complete after a restart")
     written = logs()
     check("retention period: 3 delivered" in written and "Housekeeping: removed" not in written and psql(due) == "3", "housekeeping counts and removes nothing unless told to")
     save({**fewer, "maintenance": {**good["maintenance"], "removeDueRecords": True}})
     docker("restart", "-t", "15", RUN + "-server")
     until(lambda: "Housekeeping: removed 3 records" in logs() and status("GET", "/health/ready") == 200, 60, "removal")
-    check(psql(due) == "0" and len(call("GET", "/v1/notifications", me)[1]["events"]) == 4, "told to, it removes only the due records and never the inbox")
+    check(psql(due) == "0" and len(call("GET", "/v1/notifications", me)[1]["events"]) == 5, "told to, it removes only the due records and never the inbox")
     written = logs()
     check(not any(s in written for s in sent) and CONTENT not in written and "/v1/" not in written and not any(s in written for s in identity.subjects.values()),
           "the log holds no token, secret, alert, address or person")
