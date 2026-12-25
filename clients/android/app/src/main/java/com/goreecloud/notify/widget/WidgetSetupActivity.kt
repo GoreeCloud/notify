@@ -142,6 +142,11 @@ private fun Choice(chosen: Boolean, name: String, example: String, onChoose: () 
 
 /** Keeps every touch, so that a widget inside it only shows. */
 private class Still(context: Context) : FrameLayout(context) {
+    init {
+        // The choices say the same in words. A screen reader should not read made-up alerts.
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+
     override fun onInterceptTouchEvent(event: MotionEvent) = true
 }
 

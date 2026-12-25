@@ -91,6 +91,8 @@ class WidgetFactsTest {
         assertEquals(Shape.Small, Room(164, 90).shape)
         assertEquals("words and picture need more", Shape.Small, Room(260, 164).shape)
         assertEquals(Shape.Tall, Room(342, 332).shape)
+        assertTrue("four of five columns", Room(265, 151).between)
+        assertFalse(Room(164, 164).between || Room(342, 164).between || Room(265, 76).between)
     }
 
     @Test fun whenItHappenedIsReadOnlyWhenItIsCertain() {

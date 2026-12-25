@@ -97,5 +97,8 @@ An alert about a failed service now names it in plain words and says why, instea
 ## The inbox as a timeline — 2026-12-24
 The Android inbox shows each day as a line with the time on the left. Critical alerts and warnings stand out with their own color and icon, and read ones turn pale. The status line counts what is unread. An empty inbox, an ended sign-in and an open alert have finished screens of their own. With very large text the time moves next to the source. Built from drawings that the founder approved.
 
-## Development increment — home screen widgets
+## Home screen widgets — 2026-12-24
 Three widgets for Android: Latest alerts, At a glance and Quiet hours with a switch, following the approved drawings. They show no alert text until the person allows it for that widget. An opened alert now shows when something happened in the phone's own time. The release check requires one to five widgets, and a test draws every widget in every state and looks for text that is cut off. Not released.
+
+## Widgets fit real home screens — 2026-12-24
+On a phone with five columns a new widget is four columns wide and a little lower than drawn. Latest alerts then showed one alert and left half its room empty. It now moves alerts together before it leaves one out, and a single alert may use two lines. At a glance and Quiet hours have a look of their own for that width.

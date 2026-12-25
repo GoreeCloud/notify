@@ -48,6 +48,9 @@ class WidgetGalleryTest {
     private val wide = Room(342, 164)
     private val small = Room(164, 164)
     private val slim = Room(342, 76)
+    /** As measured on a real phone with five columns: four of them, and all five. */
+    private val four = Room(265, 151)
+    private val five = Room(336, 151)
     private val night = QuietHours(LocalTime.of(22, 0), LocalTime.of(7, 0), zone.id)
     private val afternoon = today.atTime(17, 30).atZone(zone).toInstant()
     private val evening = today.atTime(23, 30).atZone(zone).toInstant()
@@ -147,11 +150,19 @@ class WidgetGalleryTest {
                 listOf(quiet(slim, on.copy(mood = Mood.SignedOut))), listOf(quiet(small, off.copy(known = false)), quiet(small, off.copy(known = false, reachable = false))),
             ),
         )
+        val long = exampleAlerts(app).take(1).map {
+            it.copy(alert = it.alert.copy(payload = JSONObject().put("title", "Home Server is almost out of memory").put("body", "Only 18% is free now. Nothing else is safe to stop.").put("level", "warning")))
+        }
+        val more = listOf(
+            "columns-1" to listOf(listOf(latest(four)), listOf(latest(four, list = long)), listOf(glance(four, details = false)), listOf(glance(four, list = read())), listOf(quiet(four, on))),
+            "columns-2" to listOf(listOf(quiet(four, on, late = true)), listOf(quiet(four, off)), listOf(quiet(four, on.copy(reachable = false))), listOf(quiet(four, on.copy(mood = Mood.SignedOut))), listOf(latest(four, mood = Mood.SignedOut))),
+            "columns-3" to listOf(listOf(latest(five)), listOf(latest(five, list = long)), listOf(glance(five)), listOf(quiet(five, on)), listOf(glance(four, mood = Mood.NotConnected, list = read()))),
+        )
         val dark = Build.VERSION.SDK_INT >= 30
         for (night in listOf(false, true).filter { dark || !it }) {
             if (dark) device.executeShellCommand("cmd uimode night ${if (night) "yes" else "no"}")
             Thread.sleep(1_500)
-            sheets.forEach { (name, rows) -> sheet(name, night, 1f, rows) }
+            (sheets + more).forEach { (name, rows) -> sheet(name, night, 1f, rows) }
         }
         if (dark) device.executeShellCommand("cmd uimode night no")
         Thread.sleep(1_500)

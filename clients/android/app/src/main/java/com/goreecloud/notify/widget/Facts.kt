@@ -88,6 +88,9 @@ fun fromNoon(time: LocalTime): Float = ((time.toSecondOfDay() + 43_200) % 86_400
 
 /** How much room the phone gives a widget, in dp. */
 data class Room(val width: Int, val height: Int) {
+    /** Four of five columns, for example: too narrow for words beside the picture, but more than half a screen. */
+    val between: Boolean get() = width in 240..289 && height in 130..259
+
     /** The words stand beside the picture only where both fit. */
     val shape: Shape
         get() = when {
