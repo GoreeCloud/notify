@@ -46,7 +46,7 @@ class AlertStore(context: Context, name: String? = "alerts.db") : SQLiteOpenHelp
 
     override fun keepPage(alerts: List<Alert>, next: Long, asRead: Boolean) = guarded {
         change {
-            alerts.forEach { insert(it, asRead) }
+            alerts.forEach { insert(it, if (asRead) OLD else UNREAD) }
             insertWithOnConflict("position", null, ContentValues().apply { put("one", 1); put("after", next) }, SQLiteDatabase.CONFLICT_REPLACE)
             trim()
         }
@@ -54,7 +54,9 @@ class AlertStore(context: Context, name: String? = "alerts.db") : SQLiteOpenHelp
 
     override fun keep(alert: Alert): Boolean = guarded {
         change {
-            insert(alert, read = false)
+            insert(alert, UNREAD)
+            // The first look at the inbox takes everything there for old. What is delivered now is not. What the person has read stays read.
+            execSQL("UPDATE alert SET read=$UNREAD WHERE id=? AND announced=0 AND read=$OLD", arrayOf(alert.id.toString()))
             trim()
         }
         readableDatabase.rawQuery("SELECT announced FROM alert WHERE id=?", arrayOf(alert.id.toString()))
@@ -73,15 +75,15 @@ class AlertStore(context: Context, name: String? = "alerts.db") : SQLiteOpenHelp
     fun find(id: UUID): StoredAlert? =
         readableDatabase.rawQuery("$SELECT WHERE id=?", arrayOf(id.toString())).use { if (it.moveToFirst()) it.stored() else null }
 
-    fun markRead(id: UUID) = change { execSQL("UPDATE alert SET read=1 WHERE id=?", arrayOf(id.toString())) }
-    fun markAllRead() = change { execSQL("UPDATE alert SET read=1 WHERE read=0") }
+    fun markRead(id: UUID) = change { execSQL("UPDATE alert SET read=$READ WHERE id=?", arrayOf(id.toString())) }
+    fun markAllRead() = change { execSQL("UPDATE alert SET read=$READ WHERE read<>$READ") }
 
     fun erase() = change {
         delete("alert", null, null)
         delete("position", null, null)
     }
 
-    private fun SQLiteDatabase.insert(alert: Alert, read: Boolean) {
+    private fun SQLiteDatabase.insert(alert: Alert, read: Int) {
         insertWithOnConflict(
             "alert", null,
             ContentValues().apply {
@@ -92,7 +94,7 @@ class AlertStore(context: Context, name: String? = "alerts.db") : SQLiteOpenHelp
                 put("created", alert.created.toEpochMilli())
                 put("publisher", alert.publisherId.toString())
                 put("publisher_name", alert.publisherName)
-                put("read", if (read) 1 else 0)
+                put("read", read)
             },
             SQLiteDatabase.CONFLICT_IGNORE,
         )
@@ -125,11 +127,16 @@ class AlertStore(context: Context, name: String? = "alerts.db") : SQLiteOpenHelp
             UUID.fromString(getString(0)), getLong(1), getString(2), JSONObject(getString(3)), Instant.ofEpochMilli(getLong(4)),
             UUID.fromString(getString(5)), if (isNull(6)) null else getString(6),
         ),
-        getInt(7) != 0,
+        getInt(7) != UNREAD,
     )
 
     companion object {
         const val KEEP = 5000
+        private const val UNREAD = 0
+        private const val READ = 1
+
+        /** Shown as read, although nobody has read it: it was there before this phone. */
+        private const val OLD = 2
         private const val SELECT = "SELECT id,seq,topic,payload,created,publisher,publisher_name,read FROM alert"
     }
 }

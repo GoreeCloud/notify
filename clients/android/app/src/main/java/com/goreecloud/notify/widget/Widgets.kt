@@ -76,8 +76,8 @@ class Widgets(private val app: NotifyApp) {
     private fun mood() = moodOf(app.session.active, app.session.paused, app.state.value, store.awaySince, System.currentTimeMillis())
 
     /**
-     * Android and the app ask for pictures at the same time. One at a time, or a picture from before an alert could
-     * replace the one that shows it, and say "All quiet" until the next change.
+     * Android and the app can ask for pictures at the same time. One at a time, so that a picture from before an
+     * alert cannot replace the one that shows it.
      */
     fun draw(kind: Class<out NotifyWidget>, widgets: IntArray) = synchronized(drawing) { drawNow(kind, widgets) }
 
