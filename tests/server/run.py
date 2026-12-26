@@ -570,8 +570,16 @@ def main():
     check(code == 200 and body["quietNow"] and publish(CONTENT + " at night") == 201, "a person sets quiet hours, and an alert is published")
     time.sleep(6)  # Three times the pause between two looks at the database.
     check(len(mine.events) == before_night and call("GET", "/v1/notifications", me)[1]["events"][-1]["payload"]["body"] == CONTENT + " at night", "the phone stays quiet, and the alert is in the inbox")
+    code, body, _ = call("POST", "/v1/devices/test-alert", me)
+    until(lambda: len(mine.events) == before_night + 1, 15, "test alert during the night")
+    alert = mine.events[-1]
+    check(code == 201 and alert["eventId"] == body["eventId"] and alert["publisher"]["name"] == "Notify" and alert["payload"]["title"] == "Test alert", "a test alert comes at once, also in quiet hours")
+    check(call("POST", "/v1/devices/test-alert", me)[:2] == (200, {**body, "created": False}) and status("POST", "/v1/devices/test-alert", door) == 403 and status("POST", "/v1/devices/test-alert", me, {"body": "x"}) == 400,
+          "asking twice sends one, services may not ask, and nobody can add words")
+    confirmed = call("POST", f"/v1/devices/{phone}/confirmations", me, {"eventId": alert["eventId"], "generation": alert["generation"]})
+    check(confirmed[1] == {"confirmed": True} and call("POST", "/v1/notifications/delete", me, {"eventIds": [alert["eventId"]]})[1] == {"deleted": 1}, "it is confirmed and deleted like any other alert")
     check(status("PUT", "/v1/quiet-hours", me, {"enabled": False}) == 200, "quiet hours end")
-    until(lambda: len(mine.events) == before_night + 1, 15, "alert after the night")
+    until(lambda: len(mine.events) == before_night + 2, 15, "alert after the night")
     check(mine.events[-1]["payload"]["body"] == CONTENT + " at night", "the alert that waited arrives")
     call("POST", f"/v1/devices/{phone}/confirmations", me, {"eventId": mine.events[-1]["eventId"], "generation": mine.events[-1]["generation"]})
     until(lambda: psql("SELECT count(*) FROM notify.outbox WHERE state='dispatched'") == "3", 10, "recorded deliveries")

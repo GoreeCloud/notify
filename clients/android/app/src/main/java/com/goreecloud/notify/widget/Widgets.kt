@@ -36,6 +36,9 @@ class Widgets(private val app: NotifyApp) {
     @Volatile private var reachable = true
     @Volatile private var wanted: Boolean? = null
 
+    /** Held from reading the facts until the picture is with Android. Never while the server is asked. */
+    private val drawing = Any()
+
     fun follow(scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
             for (wish in wishes) {
@@ -72,7 +75,13 @@ class Widgets(private val app: NotifyApp) {
 
     private fun mood() = moodOf(app.session.active, app.session.paused, app.state.value, store.awaySince, System.currentTimeMillis())
 
-    fun draw(kind: Class<out NotifyWidget>, widgets: IntArray) {
+    /**
+     * Android and the app can ask for pictures at the same time. One at a time, so that a picture from before an
+     * alert cannot replace the one that shows it.
+     */
+    fun draw(kind: Class<out NotifyWidget>, widgets: IntArray) = synchronized(drawing) { drawNow(kind, widgets) }
+
+    private fun drawNow(kind: Class<out NotifyWidget>, widgets: IntArray) {
         if (kind == QuietHoursWidget::class.java) {
             val facts = QuietFacts(mood(), store.quietKnown, store.quietHours, store.lastQuietHours, reachable, wanted)
             widgets.forEach { put(it) { room -> faces.quietHours(facts, room, zone = zoneName()) } }

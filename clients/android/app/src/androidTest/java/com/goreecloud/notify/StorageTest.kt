@@ -75,6 +75,24 @@ class StorageTest {
             stored.alert.run { listOf(id, sequence, topic, created, publisherId, publisherName) })
     }
 
+    @Test fun anAlertThatRingsIsNotReadYet() {
+        val (old, fresh, seen) = List(3) { alert(it + 1L) }
+        fun unread() = store.newest().filter { !it.read }.map { it.alert.id }
+        // The first look at the inbox takes everything for old, also what is about to be delivered.
+        store.keepPage(listOf(old, fresh, seen), 3, asRead = true)
+        assertEquals(emptyList<UUID>(), unread())
+        assertTrue(store.keep(fresh))
+        assertEquals("what is delivered now is new", listOf(fresh.id), unread())
+        store.markRead(seen.id)
+        assertTrue(store.keep(seen))
+        assertEquals("the person has read it, for example during quiet hours", listOf(fresh.id), unread())
+        store.markAnnounced(fresh.id)
+        store.markAllRead()
+        store.keep(fresh)
+        store.keep(old)
+        assertEquals("all were marked as read", emptyList<UUID>(), unread())
+    }
+
     @Test fun aPageAndItsPositionBelongTogether() {
         assertNull(store.cursor())
         val known = alert(2)

@@ -108,3 +108,11 @@ The Android settings show at the top whether alerts get from the server to the p
 
 ## A setup guide and tips — 2026-12-25
 The Android app starts with a guide in four steps: connect and sign in, allow alerts, choose sources, and quiet hours. It continues where the person left it, says at the end what is really set up, and can be opened again from the settings without changing anything by itself. Three tips light up the real control they are about and end when it is used. Phones that are already signed in keep going without the guide. Built from drawings that the founder approved. Not released.
+
+## A test alert, and updates for the server — 2026-12-25
+A signed-in person can send one harmless alert to their own devices, to see that alerts arrive. The words are fixed in the database, it takes the ordinary way, comes during quiet hours too, and is limited to one in ten seconds and twelve an hour. Migration 013. The server package gets `update`: it makes a backup, builds the new version, applies the missing database changes and returns to the version before if the new one does not start. A backup now names its database changes, so a newer installation can take over an older one. The app has no button for the test yet. No server was changed.
+
+## An alert that rings counts as unread — 2026-12-26
+On its first connection after signing in, the app takes everything on the server for old and shows it as read. An alert that was delivered at that moment rang, but counted as read too, so the inbox did not mark it and "At a glance" said "All quiet". Now an alert that is delivered for the first time is unread, unless the person has already read it. Found by a test that failed now and then: its pictures show the alert without the bold title of an unread one.
+
+An earlier explanation, an outdated picture that replaces a newer one, was wrong. Its change stays as a precaution: reading the alerts and drawing a widget are now one step.

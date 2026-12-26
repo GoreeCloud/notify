@@ -46,12 +46,24 @@ Notify asks Identity about every call. `goreecloud-identity-services` is Identit
 
 Without `--identity-network`, Notify uses Identity's public address and shares the low limit of an ordinary visitor. Use that only when Identity runs elsewhere. `register` and `add-person` need Identity on the same server.
 
+## Update
+
+Get the new source into a folder of its own, look at what changed, then run from there:
+
+```
+python3 deploy/notify.py update
+```
+
+It makes a backup, builds the new version, applies the database changes that are missing and restarts Notify. Phones reconnect by themselves. If the new version is not healthy within three minutes, the version before it returns. Database changes stay, because each one leaves the version before it working.
+
+It refuses source that is older than the installation, and an installation that is not healthy. The web server's part, `notify.caddy`, is not changed. The version before stays on the server as the image `goreecloud-notify:previous` until the next update.
+
 ## Backup
 
 `backup` copies the whole database while Notify runs and keeps 14 copies in `~/.local/share/goreecloud/notify-backups`. **A copy holds alerts and every secret.** Move it to another computer only encrypted. Nothing makes copies on a schedule yet.
 
-To restore, remove the old installation, install again with the same host name, then run `restore FOLDER`, `register` and `start`. Every file is checked first. [BACKUP.md](../docs/BACKUP.md) says what an older copy undoes.
+To restore, remove the old installation, install again with the same host name, then run `restore FOLDER`, `register` and `start`. Every file is checked first. A backup from an older version gets the missing database changes, and one from a newer version is refused. [BACKUP.md](../docs/BACKUP.md) says what an older copy undoes.
 
 ## Verification
 
-`rehearse.py` runs on a disposable GitHub machine with the real Identity installation, web server and sender. A made-up person signs in through the app's registration and receives an alert. Then it repairs a changed registration, ends the database by force, restores a backup into a new installation, takes access away and removes everything. It does not cover a public certificate, a real phone, a restart of the whole server, or an installation without `--identity-network`.
+`rehearse.py` runs on a disposable GitHub machine with the real Identity installation, web server and sender. A made-up person signs in through the app's registration and receives an alert. Then it repairs a changed registration, ends the database by force, restores a backup into a newer installation, updates it, tries an update that does not start, takes access away and removes everything. It does not cover a public certificate, a real phone, a restart of the whole server, or an installation without `--identity-network`.

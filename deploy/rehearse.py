@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import socket
 import ssl
 import subprocess
@@ -51,13 +52,34 @@ def docker(*args, ok=True):
 
 def tool(*args, refused=None, source=False):
     """Run one command as the owner would."""
-    script = HERE / "notify.py" if source else HOME / "notify.py"
+    script = (HERE if source is True else source / "deploy" if source else HOME) / "notify.py"
     done = subprocess.run([sys.executable, "-I", "-B", str(script), *map(str, args)], capture_output=True, text=True, timeout=1500)
     if refused is None:
         assert done.returncode == 0, (args[0], done.stdout[-600:], done.stderr[-2500:])
     else:
         assert done.returncode and refused in done.stdout + done.stderr and "Traceback" not in done.stderr, (args[0], refused, done.stdout[-600:], done.stderr[-900:])
     return done.stdout
+
+
+def version(folder, name, *changes, **texts):
+    """A made-up later version: this source with more database changes, or with a changed file."""
+    tree = folder / name
+    shutil.copytree(HERE.parent, tree, ignore=shutil.ignore_patterns(".git", ".identity", "bin", "obj", "clients"))
+    for number in changes:
+        (tree / f"storage/postgres/{number}-made-up.sql").write_text(f"BEGIN;\nCREATE TABLE notify.made_up_{number}(x integer);\nCOMMIT;\n")
+    for path, (old, new) in texts.get("edits", {}).items():
+        text = (tree / path).read_text()
+        assert text.count(old) == 1, path
+        (tree / path).write_text(text.replace(old, new))
+    return tree
+
+
+def made_up():
+    return docker("exec", "goreecloud-notify-database-1", "psql", "-U", "postgres", "-d", "notify", "-Atc", "SELECT string_agg(relname, ',' ORDER BY relname) FROM pg_class WHERE relname LIKE 'made_up%'")
+
+
+def image():
+    return docker("inspect", "goreecloud-notify-server-1", "--format", "{{.Image}}")
 
 
 def until(good, seconds, label):
@@ -350,6 +372,17 @@ def notify(folder):
     assert phone.call("POST", f"/v1/devices/{phone.id}/confirmations", {"eventId": alert["eventId"], "generation": alert["generation"]}) == (200, {"confirmed": True})
     passed(f"a server's alert reaches the phone through the web server, {listening.events[0][0] - began:.1f}s after it was sent, and only after the person allowed it")
 
+    # The person tries it out. The alert is then deleted, because the counts below are about the server's alerts.
+    code, sent = phone.call("POST", "/v1/devices/test-alert")
+    assert code == 201 and sent["created"], (code, sent)
+    until(lambda: len(listening.events) == 2, 20, "the test alert on the phone")
+    alert = listening.events[1][1]
+    assert (alert["eventId"], alert["publisher"]["name"], alert["payload"]["title"]) == (sent["eventId"], "Notify", "Test alert"), alert
+    assert phone.call("POST", f"/v1/devices/{phone.id}/confirmations", {"eventId": alert["eventId"], "generation": alert["generation"]}) == (200, {"confirmed": True})
+    assert phone.call("POST", "/v1/notifications/delete", {"eventIds": [alert["eventId"]]}) == (200, {"deleted": 1})
+    assert [s["publisher"]["name"] for s in phone.call("GET", "/v1/delivery-consents")[1]["consents"]] == ["Attic server"]
+    passed("a person sends a test alert to their own phone")
+
     # Someone changes the registration by hand. Registering again repairs it and signs nobody out.
     with identity.full_access() as admin:
         at = "/" + identity.SPACE + "/clients/" + second[APP]["id"]
@@ -384,14 +417,22 @@ def notify(folder):
     web.remove()
     tool("remove", "--confirm", HOST)
     assert not HOME.exists() and house.surroundings() == before, "something was left behind"
-    tool(*install, source=True)
+    later = version(folder, "later", "901")
+    tool(*install, source=later)
     damaged = folder / "damaged"
     subprocess.run(["cp", "-r", str(saved), str(damaged)], check=True)
     with open(damaged / "database.tar", "r+b") as file:
         file.seek(5_000_000)
         file.write(b"x")
     tool("restore", damaged, refused="is damaged")
+    newer = folder / "newer-backup"
+    subprocess.run(["cp", "-r", str(saved), str(newer)], check=True)
+    manifest = json.loads((newer / "manifest.json").read_text())
+    assert manifest["migrations"][-1] == "013-test-alert.sql", manifest
+    (newer / "manifest.json").write_text(json.dumps({**manifest, "migrations": [*manifest["migrations"], "999-future.sql"]}))
+    tool("restore", newer, refused="newer version")
     tool("restore", saved)
+    assert made_up() == "made_up_901", made_up()
     phone.web = web = Web(folder)
     trust(web)
     tool("register")
@@ -404,7 +445,31 @@ def notify(folder):
     until(lambda: listening.events, 20, "an alert after the restore")
     found = [e["payload"]["body"] for _, e in listening.events]
     assert found == [WORDS + " again"], found
-    passed("a new installation takes over a backup, and the phone goes on without a new sign-in")
+    passed("a newer installation takes over an older backup, and the phone goes on without a new sign-in")
+
+    # Updates: one that works, one that belongs elsewhere and one that does not start.
+    old = image()
+    tool("update", refused="new source")
+    tool("update", source=True, refused="901-made-up.sql is missing")
+    assert image() == old and made_up() == "made_up_901"
+    # Another label makes another image, as real changes would.
+    said = tool("update", source=version(folder, "latest", "901", "902", edits={"src/Notify.Server/Containerfile": ("EXPOSE 8443", 'EXPOSE 8443\nLABEL made-up="latest"')}))
+    assert "902-made-up.sql" in said and "901" not in said.split("Database changes")[1], said
+    running()
+    new = image()
+    assert new != old and made_up() == "made_up_901,made_up_902"
+    phone.renew()
+    count, listening = len(phone.alerts()), Listening(phone)
+    assert count == 3 and sender.send(WORDS + " updated")[0] == 0
+    until(lambda: listening.events, 20, "an alert after the update")
+    broken = version(folder, "broken", "901", "902", "903", edits={"src/Notify.Server/Containerfile": ('CMD ["run",', 'CMD ["made-up",')})
+    tool("update", source=broken, refused="the previous one runs again")
+    running()
+    assert image() == new and made_up() == "made_up_901,made_up_902,made_up_903"
+    phone.renew()
+    assert len(phone.alerts()) == 4
+    tool("check")
+    passed("an update keeps every alert and sign-in, and one that does not start gives way to the version before it")
 
     # Taking access away.
     kept = json.loads(sender.settings.read_text())
@@ -420,7 +485,7 @@ def notify(folder):
     assert live()[SENDER]["enabled"] is False
     tool("add-sender", SENDER, "--title", "Attic again", "--topic", TOPIC, "--to", "alex", refused="was already there")
     phone.renew()
-    assert len(phone.alerts()) == 3
+    assert len(phone.alerts()) == 4
     tool("remove-person", "alex")
     running()
     assert phone.call("GET", "/v1/notifications")[0] == 403

@@ -30,7 +30,7 @@ if not re.fullmatch(r"goreecloud-[a-z][a-z0-9-]{2,40}", PROJECT):
 SHARE = Path.home() / ".local/share/goreecloud"
 HOME, BACKUPS = SHARE / PROJECT.removeprefix("goreecloud-"), SHARE / (PROJECT.removeprefix("goreecloud-") + "-backups")
 IDENTITY = Path(os.environ.get("NOTIFY_IDENTITY_HOME", SHARE / "identity"))
-IMAGE, INGRESS, OUTGOING = PROJECT + ":local", PROJECT + "-ingress", PROJECT + "-outgoing"
+IMAGE, PREVIOUS, INGRESS, OUTGOING = PROJECT + ":local", PROJECT + ":previous", PROJECT + "-ingress", PROJECT + "-outgoing"
 APP, CALLBACK = "notify-android", "com.goreecloud.notify:/signed-in"
 PUBLISH = "notify.events.publish"
 PERSON_MAY = {"read": "notify.inbox.read", "delete": "notify.inbox.delete", "consent": "notify.consents.manage", "devices": "notify.devices.use"}
@@ -134,6 +134,19 @@ def public_key(path):
     return {**named, "kid": text(hashlib.sha256(json.dumps(named, separators=(",", ":"), sort_keys=True).encode()).digest()), "alg": "ES256", "use": "sig"}
 
 
+def migrations(folder):
+    """Database changes by name. Those in the installation's own folder were already applied."""
+    return {path.name: path.read_text(encoding="utf-8") for path in sorted(folder.glob("[0-9]*.sql"))}
+
+
+def revision():
+    return run("git", "-C", SOURCE, "rev-parse", "HEAD", check=False).strip() or "unknown"
+
+
+def build():
+    run("docker", "build", "--quiet", "--tag", IMAGE, "--file", SOURCE.parent / "src/Notify.Server/Containerfile", SOURCE.parent, timeout=1200)
+
+
 def new_login(login, group):
     word = secrets.token_urlsafe(36)
     sql(f"SET password_encryption='scram-sha-256'; CREATE ROLE {login} LOGIN PASSWORD '{word}' IN ROLE {group};")
@@ -160,10 +173,10 @@ def install(args):
     for path in (SOURCE.parent / "storage/postgres").glob("*.sql"):
         shutil.copyfile(path, HOME / "storage" / path.name)
     private(state("settings.json"), json.dumps({"host": args.host, "issuer": args.issuer, "identity_network": args.identity_network or OUTGOING, "tenant": str(uuid.uuid4()),
-                                               "revision": run("git", "-C", SOURCE, "rev-parse", "HEAD", check=False).strip() or "unknown"}, indent=2))
+                                               "revision": revision()}, indent=2))
     private(state("people.json"), "{}")
     private(state("senders.json"), "{}")
-    run("docker", "build", "--quiet", "--tag", IMAGE, "--file", SOURCE.parent / "src/Notify.Server/Containerfile", SOURCE.parent, timeout=1200)
+    build()
     certificates((("server", PROJECT), ("database-secrets", "database")))
     run("openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", state("server/identity.key"))
     state("server/identity.key").chmod(0o600)
@@ -177,8 +190,8 @@ def install(args):
         run("docker", "network", "create", "--label", "owner=" + PROJECT, OUTGOING)
     compose("pull", "--quiet", "database")
     compose("up", "--detach", "--wait", "database")
-    for path in sorted((HOME / "storage").glob("[0-9]*.sql")):
-        sql(path.read_text(encoding="utf-8"))
+    for text in migrations(HOME / "storage").values():
+        sql(text)
     for login in ("worker", "housekeeper"):
         new_login(login, "notify_worker")
         sql(f"INSERT INTO notify_access.worker_grant(role_oid,role_name,tenant,active,purge) SELECT oid,rolname,'{load('settings.json')['tenant']}',true,{str(login == 'housekeeper').lower()} "
@@ -415,6 +428,49 @@ def stop(_=None):
     print("Stopped. Nothing is lost.")
 
 
+def update(_=None):
+    """Bring a running installation to the source next to this file. If the new version does not start, the old one returns."""
+    if SOURCE == HOME:
+        fail("run this from the new source, not from the installation")
+    if not state("ready").exists():
+        fail("not installed")
+    for part in ("database", "server"):
+        if health(part) != "running healthy":
+            fail(f"first repair what is there: the {part} is {health(part) or 'missing'}")
+    applied, wanted = migrations(HOME / "storage"), migrations(SOURCE.parent / "storage/postgres")
+    for name, text in applied.items():
+        if wanted.get(name) != text:
+            fail(f"{name} is missing or different in this source, so it does not belong to this installation or is older")
+    backup()
+    with alone():
+        names = ("notify.py", "compose.yaml")
+        before = {name: (HOME / name).read_text(encoding="utf-8") for name in names}
+        oldest = run("docker", "image", "inspect", "-f", "{{.Id}}", PREVIOUS, check=False).strip()
+        run("docker", "tag", IMAGE, PREVIOUS)
+        try:
+            build()
+            # Each one is applied completely or not at all, and leaves the old version working.
+            for name in sorted(wanted.keys() - applied.keys()):
+                sql(wanted[name])
+                private(HOME / "storage" / name, wanted[name])
+            private(HOME / "storage/after-restore.sql", (SOURCE.parent / "storage/postgres/after-restore.sql").read_text(encoding="utf-8"))
+            for name in names:
+                private(HOME / name, (SOURCE / name).read_text(encoding="utf-8"))
+            compose("up", "--detach", "--no-build", "--wait", "--wait-timeout", "180")
+        except BaseException as problem:
+            failed = run("docker", "image", "inspect", "-f", "{{.Id}}", IMAGE).strip()
+            run("docker", "tag", PREVIOUS, IMAGE)
+            for name in names:
+                private(HOME / name, before[name])
+            compose("up", "--detach", "--no-build", "--wait", "--wait-timeout", "180")
+            run("docker", "image", "rm", failed, check=False)  # Refused if it is the previous one, because that has two names.
+            fail(f"the new version did not start, so the previous one runs again. {problem}")
+        private(state("settings.json"), json.dumps({**load("settings.json"), "revision": revision()}, indent=2))
+        if oldest:
+            run("docker", "image", "rm", oldest, check=False)
+    print(f"Updated and running. Database changes: {', '.join(sorted(wanted.keys() - applied.keys())) or 'none'}. Phones reconnect by themselves. The previous version stays as {PREVIOUS}.")
+
+
 def check(_=None):
     base, problems = load("settings.json"), []
     loose = [str(p.relative_to(HOME)) for p in HOME.rglob("*") if not p.is_symlink() and "state/database/" not in str(p) + "/" and p.stat().st_mode & 0o077]
@@ -455,7 +511,7 @@ def backup(_=None):
             files = ["state/" + n for n in ("settings.json", "people.json", "senders.json", "registered", "ready", "ca.crt", "server", "database-secrets", "sender-secrets") if state(n).exists()]
             run("tar", "-C", HOME, "-cf", part / "files.tar", *files)
             sums = {n: hashlib.file_digest(open(part / n, "rb"), "sha256").hexdigest() for n in ("database.tar", "files.tar")}
-            private(part / "manifest.json", json.dumps({"host": load("settings.json")["host"], "made": name, "sha256": sums}, indent=2))
+            private(part / "manifest.json", json.dumps({"host": load("settings.json")["host"], "made": name, "migrations": list(migrations(HOME / "storage")), "sha256": sums}, indent=2))
             part.rename(BACKUPS / name)
         finally:
             shutil.rmtree(part, ignore_errors=True)
@@ -475,6 +531,11 @@ def restore(args):
     for name, wanted in manifest["sha256"].items():
         if hashlib.file_digest(open(folder / name, "rb"), "sha256").hexdigest() != wanted:
             fail(f"{name} is damaged")
+    known = migrations(HOME / "storage")
+    # Backups from before they named their database changes all had the first twelve.
+    had = manifest.get("migrations") or [name for name in known if name < "013"]
+    if set(had) - known.keys():
+        fail("that backup is from a newer version of Notify. Install that version")
     with alone():
         mine = load("settings.json")
         compose("down")
@@ -489,6 +550,8 @@ def restore(args):
         compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "pg_verifybackup", "database", "-q", "/data/pg")
         compose("up", "--detach", "--wait", "database")
         print(sql((HOME / "storage/after-restore.sql").read_text(encoding="utf-8")))
+        for name in sorted(known.keys() - set(had)):
+            sql(known[name])
         ca = base64.b64encode(run("openssl", "x509", "-in", state("ca.crt"), "-outform", "DER", text=False)).decode()
         private(HOME / "notify.caddy", re.sub(r"trust_der \S+", "trust_der " + ca, (HOME / "notify.caddy").read_text(encoding="utf-8")))
     print("Restored. Next: register, start. If the web server already has Notify's part, replace it with the new notify.caddy.")
@@ -505,7 +568,7 @@ def remove(args):
     compose("down", "--volumes")
     for network in {INGRESS, OUTGOING} & networks():
         run("docker", "network", "rm", network)
-    run("docker", "image", "rm", IMAGE, check=False)
+    run("docker", "image", "rm", IMAGE, PREVIOUS, check=False)
     shutil.rmtree(HOME)
     print("Removed. Identity still knows Notify's app and senders. Backups are kept in " + str(BACKUPS))
 
@@ -526,13 +589,14 @@ def main():
     two.add_argument("--to", required=True, metavar="PERSON", help="one person. For a second one, add a second sender")
     commands.add_parser("remove-person", help="take away an account's access").add_argument("name")
     commands.add_parser("remove-sender", help="refuse a service from now on").add_argument("id")
-    for name, text in (("start", "start, or start again"), ("stop", "stop without losing anything"), ("check", "look for problems"), ("backup", "save everything")):
+    for name, text in (("start", "start, or start again"), ("stop", "stop without losing anything"), ("check", "look for problems"), ("backup", "save everything"),
+                       ("update", "bring the installation to the source next to this file. Makes a backup first")):
         commands.add_parser(name, help=text)
     commands.add_parser("restore", help="put a backup into a new installation").add_argument("folder")
     commands.add_parser("remove", help="delete the installation").add_argument("--confirm", default="")
     args = parser.parse_args()
     os.umask(0o077)
-    {"install": install, "register": register, "add-person": add_person, "add-sender": add_sender, "remove-person": remove_person, "remove-sender": remove_sender, "start": start, "stop": stop, "check": check, "backup": backup, "restore": restore,
+    {"install": install, "register": register, "add-person": add_person, "add-sender": add_sender, "remove-person": remove_person, "remove-sender": remove_sender, "start": start, "stop": stop, "check": check, "backup": backup, "update": update, "restore": restore,
      "remove": remove}[args.command](args)
 
 

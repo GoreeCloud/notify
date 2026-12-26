@@ -89,6 +89,7 @@ public static class NotifyEndpoints
         }
         catch (StoreException ex)
         {
+            if (ex.Failure == StoreFailure.Limited) context.Response.Headers.RetryAfter = "600";
             return ex.Failure switch
             {
                 StoreFailure.Denied => Error(403, "forbidden"),
@@ -96,6 +97,7 @@ public static class NotifyEndpoints
                 StoreFailure.Conflict => Error(409, conflict),
                 StoreFailure.Unavailable => Error(503, "unavailable"),
                 StoreFailure.NotFound => Error(404, notFound),
+                StoreFailure.Limited => Error(429, "rate_limited"),
                 _ => Error(500, "internal_error")
             };
         }

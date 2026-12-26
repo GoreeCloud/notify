@@ -55,6 +55,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.regex.Pattern
+import kotlin.concurrent.thread
 
 /**
  * The app on a device against a real Notify server with its database and worker, and a real
@@ -438,7 +439,10 @@ class EndToEndTest {
             see("You see it in the list of devices.")
             fields(1).single().text = after
             if (after == "Pocket phone") shot("settings-rename")
-            see("Rename").click()
+            // The button is off until the new name has reached it. A tap before that does nothing.
+            waitFor("Rename switched on") {
+                device.findObject(By.text("Rename"))?.takeIf { button -> generateSequence(button) { it.parent }.take(3).all { it.isEnabled } }
+            }.click()
             see(By.desc("Rename $after"), "the new name")
             assertEquals(after, owner.devices().single().name)
         }
@@ -732,6 +736,15 @@ class EndToEndTest {
         see(By.desc("Turn quiet hours off"), "the switch").click()
         see(By.desc("Turn quiet hours on"), "the switch, off")
         waitFor("the server forgot", pause = ASKING) { true.takeIf { owner.quietHours() == null } }
+
+        // Android asks for pictures while alerts come and go. The last picture has to show the last state.
+        repeat(12) {
+            app.alerts.markAllRead()
+            val asking = List(4) { thread { repeat(5) { app.widgets.draw(AtAGlanceWidget::class.java, intArrayOf(glance)) } } }
+            app.alerts.keep(exampleAlerts(app).first().alert.let { example -> example.copy(id = UUID.randomUUID(), sequence = example.sequence + 100 + it) })
+            asking.forEach { it.join() }
+        }
+        see(inWidgets("1 needs you"), "the last state after many pictures")
 
         app.alerts.markAllRead()
         see("All quiet")
