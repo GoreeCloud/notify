@@ -28,7 +28,9 @@ public sealed record CleanupCounts(long Delivered, long Expired, long Failed, lo
 /// <summary>One of the recipient's registered devices. The ID identifies it; it is not a credential.</summary>
 public sealed record RegisteredDevice(Guid Device, string Name, DateTime RegisteredUtc, DateTime? LastSeenUtc);
 public sealed record DeviceRegistration(bool Created, DateTime RegisteredUtc);
-public enum StoreFailure { Denied, Invalid, Conflict, Unavailable, Unexpected, NotFound }
+/// <summary>Created is false when the same person asked again within a few seconds and gets the earlier alert.</summary>
+public sealed record TestAlert(Guid EventId, long Sequence, DateTime CreatedUtc, bool Created);
+public enum StoreFailure { Denied, Invalid, Conflict, Unavailable, Unexpected, NotFound, Limited }
 
 /// <summary>Public-safe error category. Never retains SQL, payload, connection string or server error detail.</summary>
 public sealed class StoreException(StoreFailure failure) : Exception("Notify store operation failed: " + failure)
@@ -99,6 +101,7 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
                 "22023" or "23514" or "22P02" or "22021" or "22P05" or "22003" => StoreFailure.Invalid,
                 "23505" => StoreFailure.Conflict,
                 "P0002" => StoreFailure.NotFound,
+                "53400" => StoreFailure.Limited,
                 "57P01" or "57P02" or "57P03" or "57014" or "40001" or "40P01" or "55P03" => StoreFailure.Unavailable,
                 _ when e.SqlState.StartsWith("08", StringComparison.Ordinal) => StoreFailure.Unavailable,
                 _ => StoreFailure.Unexpected
@@ -277,6 +280,21 @@ public sealed class ScopedStore(NpgsqlDataSource dataSource)
     /// <summary>Remove a device for good. False when it was not registered.</summary>
     public Task<bool> RevokeDeviceAsync(Guid tenant, Guid recipient, Guid device, CancellationToken ct = default)
         => DeviceCall("SELECT notify_access.revoke_device($1,$2,$3)", tenant, recipient, device, ct);
+
+    /// <summary>Send one fixed, harmless alert to the recipient's own devices. Limited means that they asked too
+    /// often; NotFound means that an operator's own source already uses Notify's name.</summary>
+    public Task<TestAlert> SendTestAlertAsync(Guid tenant, Guid recipient, CancellationToken ct = default)
+    {
+        CheckScope(tenant, recipient);
+        return Execute(async () =>
+        {
+            await using var cmd = Command("SELECT event_id,seq,created_at,created FROM notify_access.send_test_alert($1,$2)",
+                (NpgsqlDbType.Uuid, tenant), (NpgsqlDbType.Uuid, recipient));
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false)) throw new StoreException(StoreFailure.Unexpected);
+            return new TestAlert(reader.GetGuid(0), reader.GetInt64(1), reader.GetDateTime(2), reader.GetBoolean(3));
+        }, ct);
+    }
 
     /// <summary>Record that a device is connected. False when it may not receive any more.</summary>
     public Task<bool> DeviceSeenAsync(Guid tenant, Guid recipient, Guid device, CancellationToken ct = default)

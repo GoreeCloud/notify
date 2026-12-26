@@ -64,6 +64,8 @@ fun NotifyRoot(app: NotifyApp, opened: UUID?, onOpen: (UUID?) -> Unit) {
         when (inside) {
             SettingsPage.Ai -> { AiPage(app) { inside = null }; return@Surface }
             SettingsPage.Screenshots -> { ScreenshotsPage(app) { inside = null }; return@Surface }
+            SettingsPage.Help -> { HelpPage({ inside = SettingsPage.Check }) { inside = null }; return@Surface }
+            SettingsPage.Check -> { CheckPage(app, { inside = null; page = "sources" }) { inside = SettingsPage.Help }; return@Surface }
             SettingsPage.Setup, null -> Unit
         }
         val leave: (Boolean) -> Unit = { told ->

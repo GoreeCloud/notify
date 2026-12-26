@@ -9,14 +9,15 @@ android {
         applicationId = "com.goreecloud.notify"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.1.0-dev"
+        versionCode = 10
+        // The build number is in the name too, because Android shows people only the name.
+        versionName = "0.1.0-dev.$versionCode"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // A development build can sit beside a future signed one and never shares its data.
     buildTypes { debug { applicationIdSuffix = ".dev" } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     lint { warningsAsErrors = true; disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi", "UseKtx") }
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17); allWarningsAsErrors.set(true) } }

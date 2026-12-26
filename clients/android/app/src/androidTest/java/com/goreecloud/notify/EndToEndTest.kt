@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.service.notification.StatusBarNotification
 import android.view.Gravity
 import android.view.KeyEvent
@@ -55,6 +56,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.regex.Pattern
+import kotlin.concurrent.thread
 
 /**
  * The app on a device against a real Notify server with its database and worker, and a real
@@ -438,7 +440,10 @@ class EndToEndTest {
             see("You see it in the list of devices.")
             fields(1).single().text = after
             if (after == "Pocket phone") shot("settings-rename")
-            see("Rename").click()
+            // The button is off until the new name has reached it. A tap before that does nothing.
+            waitFor("Rename switched on") {
+                device.findObject(By.text("Rename"))?.takeIf { button -> generateSequence(button) { it.parent }.take(3).all { it.isEnabled } }
+            }.click()
             see(By.desc("Rename $after"), "the new name")
             assertEquals(after, owner.devices().single().name)
         }
@@ -551,6 +556,48 @@ class EndToEndTest {
     }
 
     /** The approved drawing's own alerts, so that the real screens can be compared with it. */
+    private fun openHelp() {
+        tab("Settings")
+        reach(By.res("help"), "the row").click()
+        see("Check this phone")
+    }
+
+    /** The check finds what is wrong, sees that it is repaired, and proves it with a real alert. */
+    private fun help(owner: NotifyApi) {
+        val power = app.getSystemService(PowerManager::class.java)
+        fun sleep(allowed: Boolean) {
+            shell("dumpsys deviceidle whitelist ${if (allowed) "+" else "-"}${app.packageName}")
+            waitFor("work during sleep, $allowed") { true.takeIf { power.isIgnoringBatteryOptimizations(app.packageName) == allowed } }
+        }
+        sleep(false)
+        openHelp()
+        see("Notify ${BuildConfig.VERSION_NAME}")
+        shot("help")
+        see("Check this phone").click()
+        see("One thing holds alerts back")
+        see("Android may delay alerts")
+        assertTrue("no test while something is wrong", !device.hasObject(By.text("Send a test alert")))
+        shot("help-check-trouble")
+        sleep(true)
+        see(By.res("check-again").enabled(true), "check again").click()
+        see("Alerts can reach this phone")
+        see("2 of 2 can reach this phone")
+        shot("help-check")
+        val known = app.alerts.newest().map { it.alert.id }.toSet()
+        see(By.res("send-test").enabled(true), "send").click()
+        see("It arrived. Alerts from your server reach this phone.")
+        shot("help-check-arrived")
+        val test = app.alerts.newest().single { it.alert.id !in known }.alert
+        assertEquals("Notify" to "Test alert", test.publisherName to test.payload.getString("title"))
+        waitFor("the test alert is announced like any other") { notice(test.id) }
+        assertEquals("it is not among the choices", 2, owner.sources().size)
+        app.announcer.clear()
+        device.pressBack()
+        see("Read the guide")
+        device.pressBack()
+        reach(By.res("help"), "the settings")
+    }
+
     private fun pictures() {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -603,6 +650,13 @@ class EndToEndTest {
             see("The whole app")
             shot("settings-screenshots-dark")
             device.pressBack()
+            openHelp()
+            shot("help-dark")
+            see("Check this phone").click()
+            see(By.res("send-test"), "the check")
+            shot("help-check-dark")
+            device.pressBack()
+            device.pressBack()
             guideAgain("-dark")
             see("Skip").click()
             see("Notify is ready")
@@ -634,6 +688,13 @@ class EndToEndTest {
             tab("Settings")
             see(By.desc("Quiet hours"), "quiet hours")
             shot("settings-large-text")
+            openHelp()
+            shot("help-large-text")
+            see("Check this phone").click()
+            see("Alerts can reach this phone")
+            shot("help-check-large-text")
+            device.pressBack()
+            device.pressBack()
             guideAgain("-large-text")
             see("Skip").click()
             see("Notify is ready")
@@ -732,6 +793,15 @@ class EndToEndTest {
         see(By.desc("Turn quiet hours off"), "the switch").click()
         see(By.desc("Turn quiet hours on"), "the switch, off")
         waitFor("the server forgot", pause = ASKING) { true.takeIf { owner.quietHours() == null } }
+
+        // Android asks for pictures while alerts come and go. The last picture has to show the last state.
+        repeat(12) {
+            app.alerts.markAllRead()
+            val asking = List(4) { thread { repeat(5) { app.widgets.draw(AtAGlanceWidget::class.java, intArrayOf(glance)) } } }
+            app.alerts.keep(exampleAlerts(app).first().alert.let { example -> example.copy(id = UUID.randomUUID(), sequence = example.sequence + 100 + it) })
+            asking.forEach { it.join() }
+        }
+        see(inWidgets("1 needs you"), "the last state after many pictures")
 
         app.alerts.markAllRead()
         see("All quiet")
@@ -859,7 +929,10 @@ class EndToEndTest {
             true.takeIf { Color.luminance(corner) < 0.1f }
         }
         shell("cmd uimode night no")
+        help(owner)
         pictures()
+        // As before, because the next test signs in on a phone without this.
+        shell("dumpsys deviceidle whitelist -${app.packageName}")
         widgets(owner)
 
         // The sign-in ends at Identity: receiving stops and says why. The same person continues where they were.

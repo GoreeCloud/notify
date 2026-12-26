@@ -6,6 +6,7 @@ import com.goreecloud.notify.net.Refusal
 import com.goreecloud.notify.net.RefusedException
 import com.goreecloud.notify.net.ServerAddress
 import com.goreecloud.notify.net.SourceChoice
+import com.goreecloud.notify.ui.explainTest
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import org.json.JSONObject
@@ -62,6 +63,32 @@ class NotifyApiTest {
         "createdUtc":"2026-12-22T11:44:24.123456Z","publisher":{"id":"$publisher","name":null}}""".replace("\n", "")
 
     private fun refusal(block: () -> Unit) = assertThrows(RefusedException::class.java, block).refusal
+
+    @Test fun asksForATestAlertWithoutChoosingItsWords() {
+        var length: String? = null
+        val said = """{"eventId":"$id","sequence":7,"createdUtc":"2026-12-26T11:44:24Z","created":true}"""
+        reply(201, said)
+        val send = answer
+        answer = { length = it.requestHeaders.getFirst("Content-Length"); send(it) }
+        assertEquals(id, api.sendTestAlert())
+        assertEquals("POST /v1/devices/test-alert Bearer secret-token", requests.single())
+        assertEquals("says that nothing follows", "0", length)
+        reply(200, said.replace("true", "false"))
+        assertEquals("asked twice, sent once", id, api.sendTestAlert())
+    }
+
+    @Test fun saysWhyThereIsNoTestAlert() {
+        fun why(code: Int, error: String): Int {
+            reply(code, """{"error":"$error"}""")
+            return explainTest(assertThrows(RefusedException::class.java) { api.sendTestAlert() })
+        }
+        assertEquals(R.string.test_too_often, why(429, "rate_limited"))
+        assertEquals(R.string.test_old_server, why(404, "test_alert_unavailable"))
+        assertEquals("a server from before", R.string.test_old_server, why(405, ""))
+        assertEquals(R.string.error_not_allowed, why(403, "forbidden"))
+        assertEquals(R.string.error_unreachable, why(503, "unavailable"))
+        assertEquals(R.string.error_unreachable, explainTest(IOException()))
+    }
 
     @Test fun registersThisDeviceWithTheToken() {
         reply(201, """{"id":"$device","name":"x","registeredUtc":"2026-12-22T11:44:24Z","created":true}""")
