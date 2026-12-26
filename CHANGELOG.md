@@ -111,3 +111,6 @@ The Android app starts with a guide in four steps: connect and sign in, allow al
 
 ## A test alert, and updates for the server — 2026-12-25
 A signed-in person can send one harmless alert to their own devices, to see that alerts arrive. The words are fixed in the database, it takes the ordinary way, comes during quiet hours too, and is limited to one in ten seconds and twelve an hour. Migration 013. The server package gets `update`: it makes a backup, builds the new version, applies the missing database changes and returns to the version before if the new one does not start. A backup now names its database changes, so a newer installation can take over an older one. The app has no button for the test yet. No server was changed.
+
+## A widget no longer keeps an outdated picture — 2026-12-26
+"At a glance" could go on saying "All quiet" although a critical alert had arrived, until the next change or for up to half an hour. Android and the app may draw the same widget at the same moment, and the older picture could come last. Reading the alerts and drawing are now one step. A test on Android 16 found it, and its picture showed two widgets with the alert and one without.
