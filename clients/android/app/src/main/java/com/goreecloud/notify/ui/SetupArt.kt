@@ -37,6 +37,7 @@ private val SCREEN = Color(0xFF7A5BC7)
 private val SOFT = Color(0xFFB9A9DD)
 private val PAPER = Color(0xFFF7F7F7)
 private val RED = Color(0xFFE2432F)
+private val YELLOW = Color(0xFFFFB72B)
 private val GREEN = Color(0xFF166B4B)
 private val ASLEEP = Color(0xFF413467)
 internal val NIGHT = INK
@@ -45,7 +46,7 @@ internal val MOONLIGHT = Color(0xFFCDBDF7)
 /** One picture of the setup guide, in the units of the approved drawing: where it starts, and how large it is. */
 enum class Scene(val top: Float, val width: Float, val height: Float) {
     Welcome(96f, 390f, 412f), Connect(104f, 390f, 188f), NoServer(104f, 390f, 188f), Allow(96f, 390f, 204f), Refused(96f, 390f, 204f),
-    Quiet(100f, 390f, 248f), Ready(76f, 390f, 344f), Small(0f, 126f, 206f),
+    Quiet(100f, 390f, 248f), Ready(76f, 390f, 344f), Small(0f, 126f, 206f), SmallTrouble(0f, 126f, 206f), Help(40f, 390f, 222f),
 }
 
 /** Decoration only: the words next to it say the same. It fits the room, and stands on its lower edge. */
@@ -100,11 +101,15 @@ fun SetupArt(scene: Scene, modifier: Modifier) {
                     else drawRoundRect(line, Offset(87f, 176f), Size(216f, 66f), CornerRadius(25f), Stroke(4f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 10f))))
                 }
                 Scene.Quiet -> night()
-                Scene.Small -> {
+                Scene.Help -> {
+                    phone(135f, 64f, 120f, 300f, 8f)
+                    question(87f, 126f)
+                }
+                Scene.Small, Scene.SmallTrouble -> {
                     phone(20f, 0f, 86f, 206f, 8f)
                     drawRoundRect(INK, Offset(0f, 44f), Size(126f, 56f), CornerRadius(22f))
                     drawRoundRect(Color.White, Offset(7f, 51f), Size(112f, 42f), CornerRadius(15f))
-                    drawCircle(RED, 11f, Offset(30f, 72f))
+                    drawCircle(if (scene == Scene.Small) RED else YELLOW, 11f, Offset(30f, 72f))
                     bar(INK, 50f, 62f, 54f, 8f)
                     bar(SOFT, 50f, 76f, 34f, 7f)
                 }
@@ -139,6 +144,16 @@ private fun DrawScope.alert(x: Float, y: Float, width: Float) {
     drawCircle(RED, 13f, Offset(x + 33, y + 33))
     bar(INK, x + 56, y + 19, width - 82, 11f)
     bar(SOFT, x + 56, y + 38, (width - 82) * 0.6f, 9f)
+}
+
+private fun DrawScope.question(x: Float, y: Float) {
+    drawRoundRect(INK, Offset(x, y), Size(216f, 76f), CornerRadius(28f))
+    drawRoundRect(Color.White, Offset(x + 7, y + 7), Size(202f, 62f), CornerRadius(21f))
+    drawCircle(YELLOW, 20f, Offset(x + 40, y + 38))
+    translate(x, y) { drawPath(shape("M33.500 33.500a6.500 6.500 0 1 1 10.200 5.300c-2.300 1.600-3.700 2.500-3.700 4.700"), INK, style = Stroke(4f, cap = StrokeCap.Round)) }
+    drawCircle(INK, 2.6f, Offset(x + 40, y + 50))
+    bar(INK, x + 73, y + 24, 116f, 11f)
+    bar(SOFT, x + 73, y + 43, 70f, 9f)
 }
 
 private fun DrawScope.largeAlert(y: Float, done: Boolean) {

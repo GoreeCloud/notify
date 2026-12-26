@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -92,8 +93,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** A page inside the settings. The first two come from GoreeCloud UI and fill the screen. */
-enum class SettingsPage { Ai, Screenshots, Setup }
+/** A page inside the settings. All but Setup fill the screen, and the first two come from GoreeCloud UI. */
+enum class SettingsPage { Ai, Screenshots, Setup, Help, Check }
 
 /** The founder approved the drawing of these settings on December 25, 2026. */
 @Composable
@@ -157,6 +158,8 @@ fun SettingsScreen(app: NotifyApp, onPage: (SettingsPage) -> Unit, onLeave: (Boo
         SettingRow(
             R.drawable.gc_keyline_rounded_stroke_lightbulb, stringResource(R.string.setup_and_tips), Modifier.clickable(role = Role.Button) { onPage(SettingsPage.Setup) },
         ) { Next() }
+        Line()
+        SettingRow(R.drawable.gc_keyline_rounded_stroke_lifebuoy, stringResource(R.string.help), Modifier.testTag("help").clickable(role = Role.Button) { onPage(SettingsPage.Help) }) { Next() }
 
         Section(R.string.settings_account)
         SettingRow(R.drawable.gc_keyline_rounded_stroke_user, app.session.account ?: stringResource(R.string.account_unnamed)) {

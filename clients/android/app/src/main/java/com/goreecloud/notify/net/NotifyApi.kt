@@ -39,7 +39,7 @@ data class Device(val id: UUID, val name: String, val lastSeen: Instant?, val co
 enum class Refusal { SignedOut, NotAllowed, DeviceRemoved, TooManyDevices, Invalid, Unavailable, Unexpected }
 
 /** Why the server did not do something. Holds no response text. */
-class RefusedException(val refusal: Refusal) : IOException("Server refused: $refusal")
+class RefusedException(val refusal: Refusal, val status: Int = 0) : IOException("Server refused: $refusal")
 
 /** Reads alerts for one device. */
 interface AlertFeed {
@@ -121,6 +121,9 @@ class NotifyApi(private val server: ServerAddress, private val token: () -> Stri
         call("POST", "/v1/devices/$device/confirmations", receipt).getBoolean("confirmed")
     }
 
+    /** To all of the person's devices. The server chooses the words. Returns the alert to wait for. */
+    fun sendTestAlert(): UUID = read { call("POST", "/v1/devices/test-alert").uuid("eventId") }
+
     override fun open(device: UUID, onActivity: () -> Unit): AlertFeed {
         val connection = connect("GET", "/v1/devices/$device/stream", READ_STREAM_MS)
         try {
@@ -163,11 +166,12 @@ class NotifyApi(private val server: ServerAddress, private val token: () -> Stri
     private fun call(method: String, path: String, body: JSONObject? = null): JSONObject {
         val connection = connect(method, path, 20_000)
         try {
-            if (body != null) {
-                val bytes = body.toString().toByteArray()
+            // A POST without content still has to say so, or the server waits for some.
+            if (body != null || method == "POST") {
+                val bytes = body?.toString().orEmpty().toByteArray()
                 connection.doOutput = true
                 connection.setFixedLengthStreamingMode(bytes.size)
-                connection.setRequestProperty("Content-Type", "application/json")
+                if (body != null) connection.setRequestProperty("Content-Type", "application/json")
                 connection.outputStream.use { it.write(bytes) }
             }
             if (connection.responseCode !in 200..201) throw refusal(connection)
@@ -193,6 +197,7 @@ class NotifyApi(private val server: ServerAddress, private val token: () -> Stri
                 429, 502, 503, 504 -> Refusal.Unavailable
                 else -> Refusal.Unexpected
             },
+            connection.responseCode,
         )
     }
 

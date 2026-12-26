@@ -140,7 +140,7 @@ fun SetupGuide(app: NotifyApp, step: Int, onStep: (Int) -> Unit, notice: Int?, o
  * the top is only as high as what is in it.
  */
 @Composable
-private fun Page(
+internal fun Page(
     ground: Color, share: Float?, top: @Composable ColumnScope.() -> Unit, bottom: @Composable ColumnScope.() -> Unit, words: @Composable ColumnScope.() -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     // Large words need the room more than the picture does.
@@ -202,14 +202,14 @@ private fun Header(step: Int, back: (() -> Unit)?, night: Boolean = false) = Row
 }
 
 @Composable
-private fun Title(@StringRes text: Int) = ScreenTitle(stringResource(text))
+internal fun Title(@StringRes text: Int) = ScreenTitle(stringResource(text))
 
 @Composable
 private fun Words(@StringRes text: Int, modifier: Modifier = Modifier) =
     Text(stringResource(text), modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
 
 @Composable
-private fun Trouble(@StringRes text: Int, modifier: Modifier = Modifier) = Text(
+internal fun Trouble(@StringRes text: Int, modifier: Modifier = Modifier) = Text(
     stringResource(text), modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
 )
 
@@ -221,7 +221,7 @@ internal fun LargeLabels(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Action(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, variant: GoreeButtonVariant = GoreeButtonVariant.Primary, enabled: Boolean = true, busyLabel: String? = null) = LargeLabels {
+internal fun Action(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, variant: GoreeButtonVariant = GoreeButtonVariant.Primary, enabled: Boolean = true, busyLabel: String? = null) = LargeLabels {
     GoreeExpressiveButton(label, onClick, modifier.fillMaxWidth().heightIn(min = if (variant == GoreeButtonVariant.Primary) 60.dp else 48.dp), variant, enabled, busyLabel)
 }
 
@@ -383,7 +383,7 @@ private fun Permission(@StringRes name: Int, @StringRes text: Int, allowed: Bool
 }
 
 @Composable
-private fun Done(size: Int, description: String?) = Box(Modifier.size(size.dp).background(GoreeCloudTheme.colors.positive, CircleShape), Alignment.Center) {
+internal fun Done(size: Int, description: String?) = Box(Modifier.size(size.dp).background(GoreeCloudTheme.colors.positive, CircleShape), Alignment.Center) {
     Icon(painterResource(R.drawable.gc_keyline_rounded_stroke_check), description, Modifier.size((size * 0.62f).dp), GoreeCloudTheme.colors.onPositive)
 }
 
@@ -444,10 +444,10 @@ private fun Choose(model: SourcesModel, back: (() -> Unit)?, next: () -> Unit) {
 }
 
 /** From the edge of the screen. The words of a page begin 24 dp from it. */
-private val RAIL = 44.dp
+internal val RAIL = 44.dp
 private val INSIDE = RAIL - 24.dp
 
-private fun Modifier.rail(color: Color, first: Boolean = false, last: Boolean = false) = drawBehind {
+internal fun Modifier.rail(color: Color, first: Boolean = false, last: Boolean = false) = drawBehind {
     val x = if (layoutDirection == LayoutDirection.Ltr) INSIDE.toPx() else size.width - INSIDE.toPx()
     // The first row begins 24 dp below the picture.
     drawLine(color, Offset(x, if (first) -24.dp.toPx() else 0f), Offset(x, if (last) size.height / 2 else size.height), 4.dp.toPx())

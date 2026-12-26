@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.service.notification.StatusBarNotification
 import android.view.Gravity
 import android.view.KeyEvent
@@ -555,6 +556,48 @@ class EndToEndTest {
     }
 
     /** The approved drawing's own alerts, so that the real screens can be compared with it. */
+    private fun openHelp() {
+        tab("Settings")
+        reach(By.res("help"), "the row").click()
+        see("Check this phone")
+    }
+
+    /** The check finds what is wrong, sees that it is repaired, and proves it with a real alert. */
+    private fun help(owner: NotifyApi) {
+        val power = app.getSystemService(PowerManager::class.java)
+        fun sleep(allowed: Boolean) {
+            shell("dumpsys deviceidle whitelist ${if (allowed) "+" else "-"}${app.packageName}")
+            waitFor("work during sleep, $allowed") { true.takeIf { power.isIgnoringBatteryOptimizations(app.packageName) == allowed } }
+        }
+        sleep(false)
+        openHelp()
+        see("Notify ${BuildConfig.VERSION_NAME}")
+        shot("help")
+        see("Check this phone").click()
+        see("One thing holds alerts back")
+        see("Android may delay alerts")
+        assertTrue("no test while something is wrong", !device.hasObject(By.text("Send a test alert")))
+        shot("help-check-trouble")
+        sleep(true)
+        see(By.res("check-again").enabled(true), "check again").click()
+        see("Alerts can reach this phone")
+        see("2 of 2 can reach this phone")
+        shot("help-check")
+        val known = app.alerts.newest().map { it.alert.id }.toSet()
+        see(By.res("send-test").enabled(true), "send").click()
+        see("It arrived. Alerts from your server reach this phone.")
+        shot("help-check-arrived")
+        val test = app.alerts.newest().single { it.alert.id !in known }.alert
+        assertEquals("Notify" to "Test alert", test.publisherName to test.payload.getString("title"))
+        waitFor("the test alert is announced like any other") { notice(test.id) }
+        assertEquals("it is not among the choices", 2, owner.sources().size)
+        app.announcer.clear()
+        device.pressBack()
+        see("Read the guide")
+        device.pressBack()
+        reach(By.res("help"), "the settings")
+    }
+
     private fun pictures() {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -607,6 +650,13 @@ class EndToEndTest {
             see("The whole app")
             shot("settings-screenshots-dark")
             device.pressBack()
+            openHelp()
+            shot("help-dark")
+            see("Check this phone").click()
+            see(By.res("send-test"), "the check")
+            shot("help-check-dark")
+            device.pressBack()
+            device.pressBack()
             guideAgain("-dark")
             see("Skip").click()
             see("Notify is ready")
@@ -638,6 +688,13 @@ class EndToEndTest {
             tab("Settings")
             see(By.desc("Quiet hours"), "quiet hours")
             shot("settings-large-text")
+            openHelp()
+            shot("help-large-text")
+            see("Check this phone").click()
+            see("Alerts can reach this phone")
+            shot("help-check-large-text")
+            device.pressBack()
+            device.pressBack()
             guideAgain("-large-text")
             see("Skip").click()
             see("Notify is ready")
@@ -872,6 +929,7 @@ class EndToEndTest {
             true.takeIf { Color.luminance(corner) < 0.1f }
         }
         shell("cmd uimode night no")
+        help(owner)
         pictures()
         widgets(owner)
 

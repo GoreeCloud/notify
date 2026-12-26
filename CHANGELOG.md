@@ -114,3 +114,6 @@ A signed-in person can send one harmless alert to their own devices, to see that
 
 ## A widget no longer keeps an outdated picture — 2026-12-26
 "At a glance" could go on saying "All quiet" although a critical alert had arrived, until the next change or for up to half an hour. Android and the app may draw the same widget at the same moment, and the older picture could come last. Reading the alerts and drawing are now one step. A test on Android 16 found it, and its picture showed two widgets with the alert and one without.
+
+## Help in the app — 2026-12-26
+Settings has a page Help, following the approved drawings. "Check this phone" shows what an alert has to pass and what holds it back, offers the repair next to it, and can send a real test alert. Help also leads to a new [guide](docs/GUIDE.md) and to the private form for security flaws, and shows the version, which now includes the build number. "Report a problem" is left out until GoreeCloud Support can receive reports. Version code 10. Not released.

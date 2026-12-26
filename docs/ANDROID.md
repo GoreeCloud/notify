@@ -10,7 +10,7 @@ A native Kotlin and Jetpack Compose app in `clients/android`. It receives alerts
 - **Inbox:** alerts stored on the phone, with source, level and time.
 - **Sources:** choose who may send alerts. Everything is off at first.
 - **Devices:** see and remove other devices.
-- **Settings:** whether alerts get through, rename, pause, sounds, [quiet hours](QUIET-HOURS.md), AI, screenshots, the setup guide and tips again, sign out. While quiet hours are on, Sources offers which ones may still come through.
+- **Settings:** whether alerts get through, rename, pause, sounds, [quiet hours](QUIET-HOURS.md), AI, screenshots, the setup guide and tips again, [help](#help), sign out. While quiet hours are on, Sources offers which ones may still come through.
 
 ## Setup guide and tips
 
@@ -22,6 +22,18 @@ The founder approved the drawings on December 25, 2026.
 - **Three tips:** open an alert, mark all as read, and let one source through quiet hours. Each appears once, where it helps. It darkens everything except the real control, which keeps working, and using that control ends the tip. "No more tips" ends all of them.
 - **Again:** Settings has the page Setup and tips. The guide then starts from the current choices and changes nothing by itself.
 - Nothing about the guide or the tips leaves the phone.
+
+## Help
+
+The founder approved the drawings on December 25, 2026.
+
+- **Check this phone** shows in five lines what an alert has to pass: notifications, work during sleep, the server, the sources and quiet hours. What holds alerts back is marked, with its repair next to it where the app can offer one. It says that all is well only when every line is.
+- **Test alert:** once every line is fine, the person can send themselves a [real alert](DEVICES.md#test-alert). It counts as arrived when this phone has stored it, the same as any other alert. After 30 seconds the page says that nothing came.
+- **The guide** and **the private form for security flaws** open in the browser. The form needs a GitHub account.
+- **Version and licence**, with a button to copy the version. The build number is part of it.
+- **Report a problem** is drawn and approved, but not there yet. Reports belong to GoreeCloud Support, and the row comes once Support can receive them.
+
+Nothing is sent when a person opens Help. The check asks only the person's own server and this phone.
 
 ## AI and screenshots
 

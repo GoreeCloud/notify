@@ -29,6 +29,8 @@ class Permissions(
     val allowNotifications: () -> Unit,
     val openSettings: () -> Unit,
     val allowAsleep: () -> Unit,
+    /** Looks again, for a button that says so. Coming back to the screen does it too. */
+    val refresh: () -> Unit,
 )
 
 /** [thenSettings] opens Android's settings right after a refusal, for a screen that has no words of its own about it. */
@@ -61,5 +63,6 @@ fun rememberPermissions(thenSettings: Boolean): Permissions {
         allowNotifications = { if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else settings() },
         openSettings = settings,
         allowAsleep = { context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())) },
+        refresh = { asked++ },
     )
 }
