@@ -931,6 +931,8 @@ class EndToEndTest {
         shell("cmd uimode night no")
         help(owner)
         pictures()
+        // As before, because the next test signs in on a phone without this.
+        shell("dumpsys deviceidle whitelist -${app.packageName}")
         widgets(owner)
 
         // The sign-in ends at Identity: receiving stops and says why. The same person continues where they were.
